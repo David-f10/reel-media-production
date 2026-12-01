@@ -1060,7 +1060,8 @@ async function openNouveau(){
   // Reset form
   document.getElementById('n-titre').value='';
   const isChef = currentUser && chefsNoms().includes(currentUser.nom);
-  refreshChefsSelect(isChef ? currentUser.nom : chefParDefaut()); // liste ET présélection dynamiques (0 nom en dur)
+  refreshChefsSelect(isChef ? currentUser.nom : ''); // NON-chef : AUCUNE présélection → le chef doit être choisi (la branche chef reste pré-sélectionnée sur lui-même)
+  if(!isChef){ const _ph=document.querySelector('#n-chef option[value=""]'); if(_ph) _ph.textContent='Choisis le chef qui suivra ce sujet'; }
   const isJournaliste = currentUser && !isChef;
   // Reconstruit le menu Journaliste depuis l'équipe Notion à chaque ouverture du formulaire
   refreshJournMonteursSelects(isJournaliste ? currentUser.nom : '');
@@ -7269,7 +7270,10 @@ async function createSujet(){
   try {
   const titre=document.getElementById('n-titre').value.trim();
   let chef=document.getElementById('n-chef').value;
-  if(!chef || !chef.trim()) chef=chefParDefaut(); // fallback : un sujet a TOUJOURS un chef (résolveur à 2 étages)
+  if(!chef || !chef.trim()){ // plus de repli silencieux : si des chefs existent, le choix du chef est OBLIGATOIRE
+    if(chefsNoms().length){ toast("Il manque le chef — c'est lui qui recevra les retours et les alertes de ce sujet.",'err'); _createEnCours=false; return; }
+    // sinon : aucun chef dans l'équipe → chef reste vide, la garde ci-dessous répond
+  }
   if(!chef){ toast("Aucun chef dans l'équipe — ajoute un membre avec le rôle Chef avant de créer un sujet",'err'); _createEnCours=false; return; }
   const journSel=document.getElementById('n-journ').value;
   const journ=journSel==='__nouveau__'?document.getElementById('n-journ-nouveau').value.trim():journSel;
