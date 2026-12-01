@@ -2720,7 +2720,128 @@ function prpAnalyser(xml){
   }
   const posees = new Set(); seqs.forEach(s => s.musiques.forEach(m => posees.add(m.media)));
   const inutilisees = [...cites].filter(c => !posees.has(c)).map(prpDecouper);
-  return { seqs, inutilisees };
+
+  // ─── EXTRACTION ARCHITECTURE (ajout : sous-titres, graphiques, 1er visuel, durée, chemins) ──────────────
+  // Réutilise doc / index / refs / bornes / joignables. N'ALTÈRE PAS le calcul audio ci-dessus (seqs/inutilisees).
+  // Clé par IDENTITÉ de séquence (id) et non par position : seqs n'inclut pas les séquences sans audio (l.2704).
+  const PRP_VIDEO = /\.(mp4|mov|mxf|m4v|avi|mts|m2ts|mpg|mpeg|mp2)$/i;
+  const PRP_IMAGE = /\.(jpg|jpeg|png|psd|tif|tiff|heic|heif|gif|bmp|webp)$/i;
+  const PRP_GRAPH = /\.(aegraphic|mogrt)$/i;
+  const PRP_VISUEL = new RegExp(PRP_VIDEO.source + '|' + PRP_IMAGE.source + '|' + PRP_GRAPH.source, 'i');
+  const baseNom = p => String(p || '').split(/[\/\\]/).pop();
+  function natureMedia(f){ if (PRP_GRAPH.test(f)) return 'graphique'; if (PRP_IMAGE.test(f)) return 'image'; if (PRP_VIDEO.test(f)) return 'camera'; return 'inconnu'; }
+  function volumeDe(abs){ let m = /^\/Volumes\/([^\/]+)/.exec(abs); if (m) return m[1]; m = /^([A-Za-z]):[\\/]/.exec(abs); if (m) return m[1] + ':'; return ''; }
+
+  // Nom de média VISUEL (vidéo/image/graphique) — miroir de nomMedia (audio), SANS y toucher.
+  function nomVisuel(el){
+    const ns = el.getElementsByTagName('Name');
+    for (let i = 0; i < ns.length; i++){ const t = (ns[i].textContent || '').trim(); if (PRP_VISUEL.test(t)) return t; }
+    const ap = el.getElementsByTagName('ActualMediaFilePath');
+    for (let i = 0; i < ap.length; i++){ const t = baseNom((ap[i].textContent || '').trim()); if (PRP_VISUEL.test(t)) return t; }
+    return null;
+  }
+  const cacheResV = new WeakMap();
+  function resoudreVisuel(dep){                             // clip vidéo → média : BFS, même garde que resoudre (audio)
+    if (cacheResV.has(dep)) return cacheResV.get(dep);
+    const vus = new Set(); const file = [dep]; let n = 0, res = null;
+    while (file.length && n < 4000){
+      const cur = file.shift(); n++;
+      if (!cur || vus.has(cur)) continue; vus.add(cur);
+      const m = nomVisuel(cur); if (m){ res = m; break; }
+      for (const nx of refs(cur)) if (!vus.has(nx)) file.push(nx);
+    }
+    cacheResV.set(dep, res); return res;
+  }
+
+  // Sous-titres : <Caption> → <BlockVectorItem Index ObjectRef> → <Block> → <FormattedTextData> (base64).
+  // ⛔ PAS d'appariement par ordre (sur un vrai projet : 385 blocs pour 134 sous-titres, aucun FormattedTextData
+  // dans un Caption) : on SUIT la référence. Dans un bloc : DERNIÈRE chaîne décodable [len u32 LE][UTF-8][\0]
+  // (les précédentes = bourrage binaire + AnimationType + nom de police). Plusieurs BlockVectorItem → concaténés
+  // dans l'ordre des Index. Un \r est un retour à la ligne INTERNE au sous-titre → remplacé par une espace. Le
+  // texte reste BRUT sinon (les tirets de dialogue « - » en début de ligne sont signifiants, jamais nettoyés).
+  const decUtf8 = new TextDecoder('utf-8', { fatal: true });
+  function derniereChaine(b64){
+    let bytes;
+    try { const bin = atob(String(b64 || '').trim()); bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); }
+    catch (e){ return null; }                              // base64 invalide → non décodable
+    let last = null;
+    for (let p = 0; p + 4 < bytes.length; p++){
+      const L = (bytes[p] | (bytes[p+1] << 8) | (bytes[p+2] << 16) | (bytes[p+3] << 24)) >>> 0; // u32 little-endian
+      if (L <= 0 || L > 100000) continue;
+      const q = p + 4 + L; if (q >= bytes.length || bytes[q] !== 0) continue;                    // octet nul terminal
+      try { last = decUtf8.decode(bytes.subarray(p + 4, q)); p = q; } catch (e){ /* pas UTF-8 ici */ }
+    }
+    return last;                                           // la DERNIÈRE chaîne décodable, ou null
+  }
+  function tcSec(cap, tag){ const e = cap.getElementsByTagName(tag)[0]; return e ? Number(e.textContent) / PRP_TICK : 0; }
+  function texteCaption(cap){
+    const bvi = cap.getElementsByTagName('BlockVectorItem');
+    if (!bvi.length) return null;                          // Caption présent mais aucun bloc → non décodable (échec)
+    const items = [];
+    for (let i = 0; i < bvi.length; i++){
+      const ref = bvi[i].getAttribute('ObjectRef') || bvi[i].getAttribute('ObjectURef');
+      items.push({ idx: parseInt(bvi[i].getAttribute('Index') || '0', 10), ref });
+    }
+    items.sort((a, b) => a.idx - b.idx);
+    const bouts = [];
+    for (const it of items){
+      const bloc = it.ref && index.get(it.ref); if (!bloc) continue;
+      const ftd = bloc.getElementsByTagName('FormattedTextData')[0]; if (!ftd) continue;
+      const s = derniereChaine(ftd.textContent || ''); if (s != null) bouts.push(s);
+    }
+    if (!bouts.length) return null;                        // blocs là mais rien de décodable → échec
+    return bouts.join(' ').replace(/\r/g, ' ');            // \r interne → espace ; brut sinon
+  }
+
+  // Architecture PAR SÉQUENCE — TOUTES les séquences (pas seulement celles avec audio), clé = id.
+  const archiSeqs = [];
+  for (let i = 0; i < brutes.length; i++){
+    const s = brutes[i];
+    const id = s.getAttribute('ObjectID') || s.getAttribute('ObjectUID');
+    if (!id) continue;
+    const nn = s.getElementsByTagName('Name')[0];
+    const nom = nn ? (nn.textContent || '').trim() : 'sans nom';
+    let duree = 0; const caps = []; const graphs = []; let premier = null;
+    for (const o of joignables(s)){
+      const tag = o.tagName;
+      if (tag === 'Caption'){ caps.push(o); continue; }
+      if (tag === 'VideoClipTrackItem' || tag === 'AudioClipTrackItem'){
+        const b = bornes(o); if (!b) continue;
+        if (b[1] > duree) duree = b[1];                    // durée séquence = fin la plus tardive (tous clips)
+        if (tag === 'VideoClipTrackItem'){
+          const m = resoudreVisuel(o); if (!m) continue;
+          if (PRP_GRAPH.test(m)) graphs.push({ fichier: m, nom: m.replace(PRP_GRAPH, ''), debut: b[0], fin: b[1], duree: b[1] - b[0] });
+          if (!premier || b[0] < premier.debut) premier = { nature: natureMedia(m), fichier: baseNom(m), debut: b[0] };
+        }
+      }
+    }
+    if (!caps.length && !duree) continue;                  // séquence sans aucun clip ni sous-titre → ignorée
+    let lus = 0, echecs = 0; const lignes = [];
+    for (const cap of caps){ const t = texteCaption(cap); if (t == null){ echecs++; continue; } lus++; lignes.push({ debut: tcSec(cap, 'TimeStart'), fin: tcSec(cap, 'TimeEnd'), texte: t }); }
+    lignes.sort((a, b) => a.debut - b.debut);
+    graphs.sort((a, b) => a.debut - b.debut);
+    const soustitres = caps.length
+      ? { present: true, total: caps.length, lus, echecs, lignes }
+      : { present: false, total: 0, lus: 0, echecs: 0, lignes: [] };   // absence RÉELLE ≠ panne (echecs>0)
+    archiSeqs.push({ id, nom, duree, soustitres, graphiques: graphs, premierVisuel: premier });
+  }
+
+  // Chemins de TOUS les médias (niveau projet), depuis <ActualMediaFilePath> (absolu + relatif groupés par parent).
+  const medias = []; const vusM = new Set(); const parMere = new Map();
+  const amfp = doc.getElementsByTagName('ActualMediaFilePath');
+  for (let i = 0; i < amfp.length; i++){
+    const p = amfp[i].parentNode; if (!p) continue;
+    if (!parMere.has(p)) parMere.set(p, []);
+    parMere.get(p).push((amfp[i].textContent || '').trim());
+  }
+  for (const [, chemins] of parMere){
+    let abs = '', rel = '';
+    for (const c of chemins){ if (!c) continue; if (/^(\/|[A-Za-z]:[\\/])/.test(c)){ if (!abs) abs = c; } else if (!rel) rel = c; }
+    const cle = abs || rel; if (!cle || vusM.has(cle)) continue; vusM.add(cle);
+    medias.push({ nom: baseNom(abs || rel), cheminAbsolu: abs, cheminRelatif: rel, volume: volumeDe(abs) });
+  }
+
+  return { seqs, inutilisees, archi: { sequences: archiSeqs, medias } };
 }
 
 // Déclenche le choix d'un .prproj puis l'analyse (sans upload : lecture locale).
