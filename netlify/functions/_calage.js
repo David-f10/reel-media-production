@@ -34,12 +34,23 @@ function nomComplet(prenom, equipe) { const m = (equipe || []).find(x => x && x.
 //   registre         : { [prefixe]: { derniereLettre } }  (DB_CLIENTS_BRAND)
 //   ongletDe         : (format) => onglet | ''            (Brand → 'Brand' ; sinon onglet pré-rempli ; '' si inconnu)
 function planifier(entree) {
-  const { sujets = [], statutMap = {}, equipe = [], prerempli = {}, codesTousOnglets = {}, brandFeuille = {}, registre = {}, ongletDe } = entree || {};
+  const { sujets = [], statutMap = {}, equipe = [], prerempli = {}, codesTousOnglets = {}, brandFeuille = {}, registre = {}, aliasMap = {}, ongletDe } = entree || {};
   const aEcrire = [], aLaMain = [], dejaAJour = []; const jInconnus = new Set();
+  let divergences = 0;                                    // compteur INFORMATIF (jamais une action) : lignes remplies
   const signaler = (code, raison) => aLaMain.push({ code, raison });
 
   for (const s of sujets) {
     const code = s.code;
+
+    // ALIAS (ancienne nomenclature GELÉE) : le sujet est déjà dans la feuille sous un AUTRE code (factures parties).
+    // → déjà à jour, JAMAIS écrit, JAMAIS signalé comme action (sinon quelqu'un le re-pose = doublon).
+    if (aliasMap[code] !== undefined) {
+      const alias = aliasMap[code];
+      if (codesTousOnglets[alias]) dejaAJour.push(code);
+      else signaler(code, 'alias feuille (' + alias + ') configuré mais introuvable — à vérifier');
+      continue;
+    }
+
     const onglet = ongletDe ? ongletDe(s.format) : '';
     if (!onglet) { signaler(code, 'format sans onglet cible (' + s.format + ')'); continue; }
 
@@ -74,14 +85,16 @@ function planifier(entree) {
     // Onglets pré-remplis.
     const cell = prerempli[onglet] && prerempli[onglet][code];
     if (!cell) { signaler(code, 'ligne pré-remplie absente pour ce code dans « ' + onglet + ' »'); continue; }
-    if (cell.vide) { aEcrire.push(Object.assign(ligne, { mode: 'remplir' })); continue; }
+    if (cell.vide) { aEcrire.push(Object.assign(ligne, { mode: 'remplir', ligneFeuille: cell.ligne })); continue; }
+    // ⛔ Déjà remplie = DÉJÀ À JOUR, SANS comparer les libellés : HAVANA et la feuille ne formulent jamais pareil
+    // (« Decli 1 Bishop » vs « Bishop »), et le statut est saisi à la main depuis des années. Comparer transformerait
+    // ~69 % de lignes correctes en fausses actions. Ce pont AJOUTE les lignes manquantes, il ne réconcilie pas.
+    dejaAJour.push(code);
     const c = cell.contenu || {};
-    const identique = c.titre === s.titre && c.statut === statutFeuille && (c.journ === jnom || (jnom === '' && !c.journ));
-    if (identique) { dejaAJour.push(code); continue; }
-    signaler(code, 'ligne occupée et différente de HAVANA — on n\'écrase pas (pont, pas synchro)');
+    if (c.titre !== s.titre || c.statut !== statutFeuille) divergences++; // informatif seulement, jamais dans aLaMain
   }
 
-  return { aEcrire, aLaMain, journalistesInconnus: [...jInconnus], dejaAJour };
+  return { aEcrire, aLaMain, journalistesInconnus: [...jInconnus], dejaAJour, divergences };
 }
 
 module.exports = { planifier, cmpLettre, maxLettre, decouperCodeBrand, nomComplet };

@@ -38,11 +38,14 @@ function base(over) {
     ok('ligne déjà remplie et IDENTIQUE → déjà à jour, rien', r.dejaAJour.includes('M101') && !aEcrire(r, 'M101'));
   }
   {
+    // ⛔ CORRECTION #279 : une ligne déjà remplie dont le libellé DIFFÈRE (cas normal, 69 % du terrain :
+    // « Decli 1 Bishop » côté HAVANA vs « Bishop » côté feuille) est DÉJÀ À JOUR — jamais une action.
     const r = planifier(base({
-      sujets: [{ code: 'M102', titre: 'Nouveau titre', statut: 'Montage', journaliste: 'Bob', format: 'Mag' }],
-      prerempli: { Mag: { M102: { vide: false, contenu: { titre: 'Ancien titre', statut: 'En cours', journ: 'Bob Durand' } } } }
+      sujets: [{ code: 'M102', titre: 'Decli 1 Bishop', statut: 'Montage', journaliste: 'Bob', format: 'Mag' }],
+      prerempli: { Mag: { M102: { vide: false, contenu: { titre: 'Bishop', statut: 'Diffusé', journ: 'Bob Durand' } } } }
     }));
-    ok('⛔ ligne occupée et DIFFÉRENTE → signalée, jamais écrasée', aRaison(r, 'M102', 'on n\'écrase pas') && !aEcrire(r, 'M102'));
+    ok('ligne remplie, libellé différent → DÉJÀ À JOUR (jamais une fausse action)', r.dejaAJour.includes('M102') && !aEcrire(r, 'M102') && r.aLaMain.every(x => x.code !== 'M102'));
+    ok('divergence comptée pour INFORMATION (1), jamais dans la liste d\'actions', r.divergences === 1);
   }
   {
     const r = planifier(base({ sujets: [{ code: 'M199', titre: 'X', statut: 'Montage', journaliste: 'Bob', format: 'Mag' }], prerempli: { Mag: {} } }));
@@ -62,6 +65,19 @@ function base(over) {
   {
     const r = planifier(base({ sujets: [{ code: 'M706', titre: 'X', statut: 'Montage', journaliste: 'Alice', format: 'Mag' }], prerempli: { Mag: { M706: { vide: true } } }, codesTousOnglets: { M706: 'Desk' } }));
     ok('même code déjà dans un AUTRE onglet → signalé', aRaison(r, 'M706', 'déjà présent dans l\'onglet') && !aEcrire(r, 'M706'));
+  }
+
+  console.log('\n\x1b[1mAlias (ancienne nomenclature gelée) — jamais écrit, jamais signalé comme action\x1b[0m');
+  {
+    const r = planifier(base({
+      sujets: [{ code: 'B09AB', titre: 'X', statut: 'Montage', journaliste: 'Alice', format: 'Brand' }],
+      aliasMap: { B09AB: 'B09BB' }, codesTousOnglets: { B09BB: 'Brand' }
+    }));
+    ok('alias présent dans la feuille → DÉJÀ À JOUR (ni écrit, ni action)', r.dejaAJour.includes('B09AB') && !aEcrire(r, 'B09AB') && r.aLaMain.every(x => x.code !== 'B09AB'));
+  }
+  {
+    const r = planifier(base({ sujets: [{ code: 'B09AC', titre: 'X', statut: 'Montage', journaliste: 'Alice', format: 'Brand' }], aliasMap: { B09AC: 'B09CC' }, codesTousOnglets: {} }));
+    ok('alias configuré mais introuvable dans la feuille → signalé (jamais écrit)', aRaison(r, 'B09AC', 'introuvable') && !aEcrire(r, 'B09AC'));
   }
 
   console.log('\n\x1b[1mBrand — insertion en fin de bloc, contrôle ASYMÉTRIQUE contre le registre\x1b[0m');
@@ -106,6 +122,12 @@ function base(over) {
     // Mordant asymétrie : une feuille en retard DOIT produire une insertion (sinon on écrirait zéro sur les 35).
     const r = planifier(base({ sujets: [brandSujet('B33E')], brandFeuille: { B33: { present: true, lettres: ['A', 'B', 'C'], derniereLigne: 42 } }, registre: { B33: { derniereLettre: 'E' } } }));
     ok('mordant asymétrie : feuille en retard → insertion (zéro écriture = échec du besoin)', !!aEcrire(r, 'B33E'));
+  }
+  {
+    // Mordant alias : SANS alias, le code gelé sortirait comme une ACTION (→ doublon) ; AVEC alias → déjà à jour.
+    const cfg = (aliasMap) => base({ sujets: [{ code: 'B09AB', titre: 'X', statut: 'Montage', journaliste: 'Alice', format: 'Brand' }], aliasMap, codesTousOnglets: { B09BB: 'Brand' }, brandFeuille: { B09: { present: true, lettres: ['BB', 'CC'], derniereLigne: 10 } }, registre: { B09: { derniereLettre: 'AC' } } });
+    const avec = planifier(cfg({ B09AB: 'B09BB' })), sans = planifier(cfg({}));
+    ok('mordant alias : avec → déjà à jour ; sans → une ACTION (preuve du doublon évité)', avec.dejaAJour.includes('B09AB') && sans.aLaMain.some(x => x.code === 'B09AB') && !avec.aEcrire.length);
   }
 
   console.log('\n' + (fails ? '\x1b[31m' + fails + ' FAIL' : '\x1b[32mTOUT VERT') + '\x1b[0m');
