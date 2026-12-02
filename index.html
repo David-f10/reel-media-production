@@ -1731,11 +1731,29 @@ const NOTIF_ICONS = {
   achevement: '✅'
 };
 
-async function createNotif(type, sujetId, sujetCode, sujetTitre, destinataire, auteur, message) {
-  if(!destinataire || destinataire === auteur) {
-    console.log('Notif annulée:', {destinataire, auteur});
-    return false;
-  }
+// ─── PORTEURS « Reçoit toutes les notifications » (Chefs qui veulent tout voir) ────────────────────────────
+// Benjamin et Chloé reçoivent EN PLUS, jamais à la place. La règle vit dans le GOULOT (createNotif) : les 30
+// appels et tout appel futur sont couverts par construction. La dédup se fait par LOT (un événement = un lot) :
+// deux commentaires identiques = deux lots = deux notifs (la PORTÉE les sépare, pas une fenêtre temporelle).
+function membresToutesNotifs(){ return equipe.filter(m => m && m.toutesNotifs).map(m => m.nom).filter(Boolean); }
+let _lotNotifs = null;                                   // Set des signatures du lot courant, ou null hors lot
+// Ouvre un LOT autour du bloc de notifs d'UN événement. La portée traverse les await du bloc (try) et se referme
+// APRÈS lui (finally) → un 2e événement est un 2e lot. Imbrication sûre : un lot interne réutilise le lot ouvert.
+async function avecLotNotifs(fn){
+  const prev = _lotNotifs;
+  if(!prev) _lotNotifs = new Set();
+  try { return await fn(); }
+  finally { if(!prev) _lotNotifs = null; }
+}
+// true = à envoyer (signature neuve dans ce lot) ; false = déjà couverte. HORS lot : toujours true → au pire un
+// doublon BRUYANT (jamais un oubli silencieux) ; le banc garde-fou interdit qu'un createNotif vive hors lot.
+function _lotMarque(sig){
+  if(!_lotNotifs) return true;
+  if(_lotNotifs.has(sig)) return false;
+  _lotNotifs.add(sig); return true;
+}
+// Envoi BRUT à UN destinataire (ancien corps de createNotif, inchangé). Retour = succès réseau (true/false).
+async function _envoyer(type, sujetId, sujetCode, sujetTitre, destinataire, auteur, message) {
   console.log('Envoi notif:', {type, destinataire, auteur, message});
   try {
     // /.netlify/functions/notify crée la page Notion ET déclenche le push Web aux devices abonnés.
@@ -1748,12 +1766,26 @@ async function createNotif(type, sujetId, sujetCode, sujetTitre, destinataire, a
     const data = await res.json().catch(() => ({}));
     if(!res.ok || !data.ok) throw new Error(data.error || 'HTTP ' + res.status);
     console.log('Notif créée:', data.notifId, '/ pushed:', data.pushed);
-    // Succès = ligne atteinte sans throw = HTTP 2xx ET {ok:true} renvoyé par notify.js.
-    return true;
+    return true;                                         // Succès = HTTP 2xx ET {ok:true} renvoyé par notify.js.
   } catch(e) {
     console.error('Notif échouée:', e.message, {type, destinataire, message});
     return false;
   }
+}
+async function createNotif(type, sujetId, sujetCode, sujetTitre, destinataire, auteur, message) {
+  // 1) DESTINATAIRE PRINCIPAL — comportement ET retour INCHANGÉS (notifierVersion:… lit ce retour pour sent++).
+  let primaire = false;
+  if(!destinataire || destinataire === auteur) console.log('Notif annulée:', {destinataire, auteur});
+  else primaire = await _envoyer(type, sujetId, sujetCode, sujetTitre, destinataire, auteur, message);
+  // 2) FAN-OUT aux porteurs — INDÉPENDANT du court-circuit ci-dessus (un envoi à l'auteur ne doit pas les priver).
+  for(const p of membresToutesNotifs()){
+    if(p === auteur) continue;                           // l'auteur ne se notifie jamais
+    const sig = type+'|'+sujetId+'|'+auteur+'|'+(message||'')+'|'+p;
+    if(p === destinataire){ _lotMarque(sig); continue; } // déjà servi comme destinataire principal (marque, pas de doublon)
+    if(!_lotMarque(sig)) continue;                       // déjà couvert dans ce lot (boucle multi-destinataires)
+    await _envoyer(type, sujetId, sujetCode, sujetTitre, p, auteur, message);
+  }
+  return primaire;                                       // ⛔ EXACTEMENT le sort du DESTINATAIRE PRINCIPAL
 }
 
 // Résout le monteur d'UNE version précise depuis DB_VERSIONS = la SOURCE DE VÉRITÉ (choix B1).
@@ -1790,9 +1822,11 @@ async function notifierVersion(type, sujetId, sujet, auteur, message, {version=n
   if(inclureChef){ const c = sujet?.chef || chefParDefaut(); if(c) dests.add(c); }
   dests.delete(auteur);
   let sent = 0;
-  for(const d of dests){
-    if(await createNotif(type, sujetId, sujet?.code||'', sujet?.titre||'', d, auteur, message)) sent++;
-  }
+  await avecLotNotifs(async () => {
+    for(const d of dests){
+      if(await createNotif(type, sujetId, sujet?.code||'', sujet?.titre||'', d, auteur, message)) sent++;
+    }
+  });
   return { tried: dests.size, sent };
 }
 
@@ -3330,8 +3364,8 @@ async function creerDeclinaison(parentId, formatDecli='Desk'){
     // Notif au journaliste
     const auteur = currentUser?.nom || '';
     if(parent.journaliste && parent.journaliste !== auteur) {
-      await createNotif('nouveau_sujet', newPage.id, codeVal, titreDecli, parent.journaliste, auteur,
-        `${auteur} a créé une déclinaison ${formatDecli} : ${codeVal} — ${titreDecli}`);
+      await avecLotNotifs(async () => { await createNotif('nouveau_sujet', newPage.id, codeVal, titreDecli, parent.journaliste, auteur,
+        `${auteur} a créé une déclinaison ${formatDecli} : ${codeVal} — ${titreDecli}`); });
       loadNotifs();
     }
   } catch(e) { toast('Erreur : '+e.message,'err'); }
@@ -3501,7 +3535,7 @@ async function attacherAdaptation(rid, sid, ver, reformulation, tc){
       const n = (chk.version||'V1').replace('V','');
       const monteurDest = (s && (s['monteur'+n] || s.monteur)) || '';
       if(monteurDest && monteurDest !== currentUser.nom)
-        await createNotif('clarification', sid, s?.code||'', s?.titre||'', monteurDest, currentUser.nom, `${currentUser.nom} a clarifié le retour que tu attendais sur ${s?.code||''}`);
+        await avecLotNotifs(async () => { await createNotif('clarification', sid, s?.code||'', s?.titre||'', monteurDest, currentUser.nom, `${currentUser.nom} a clarifié le retour que tu attendais sur ${s?.code||''}`); });
       loadNotifs();
     }
     return {ok:true};
@@ -3565,7 +3599,7 @@ async function demanderClarification(retourId, sujetId, version){
     await api('/pages/'+retourId,'PATCH',{properties:{'Statut':{select:{name:'Clarification'}}}});
     const chefDest = (s?.chef) || chefParDefaut();
     if(chefDest && chefDest !== currentUser.nom)
-      await createNotif('clarification', sujetId, s?.code||'', s?.titre||'', chefDest, currentUser.nom, `${currentUser.nom} demande une clarification sur ${s?.code||''} — ${(chk.desc||'').slice(0,60)}`);
+      await avecLotNotifs(async () => { await createNotif('clarification', sujetId, s?.code||'', s?.titre||'', chefDest, currentUser.nom, `${currentUser.nom} demande une clarification sur ${s?.code||''} — ${(chk.desc||'').slice(0,60)}`); });
     toast('Clarification demandée à '+chefDest,'ok');
     loadRetours(sujetId); if(version) loadPlayerRetours(sujetId,version); loadNotifs();
   }catch(e){ toast('Erreur : '+e.message,'err'); }
@@ -4349,6 +4383,7 @@ async function updateVersionUrl(versionId, sujetId, url, versionNum, el) {
     _lienNotifie[versionId] = url; // SOURCE DE VÉRITÉ de la garde, hors DOM → immunisée au re-render
     if(el) el.dataset.saved = url; // (secondaire) mémorisé APRÈS écriture réussie → pas de mensonge si échec
     loadVersions(sujetId);
+    await avecLotNotifs(async () => {
     // Notif au chef
     if(s && s.chef && currentUser && s.chef !== currentUser.nom) {
       await createNotif(`v${(versionNum||'V1').replace('V','')}_deposee`, sujetId, s.code, s.titre, s.chef, currentUser.nom,
@@ -4365,6 +4400,7 @@ async function updateVersionUrl(versionId, sujetId, url, versionNum, el) {
       }
       loadNotifs();
     }
+    });
     // Pop-up de relevé : dès que le lien d'une NOUVELLE version Brand POST-SEUIL est enregistré, on invite à
     // déposer le .prproj. PAS le chef (jamais bloqué) ; PAS si relevé déjà fait ; PAS sur une version pré-seuil
     // (date lue en cache _versDates, sans requête) ; sur doute (date inconnue) → rien. Le verrou, lui, protège seul.
@@ -4822,6 +4858,7 @@ async function _validerEditoRM(id, opts={}) {
     if(!newVal) { refreshUI(id); return; } // dé-validation : aucune notif
   }
   // Notifs identiques à l'existant ; la garde contact voit s.contactBrand désormais à jour.
+  await avecLotNotifs(async () => {
   if(s.journaliste && s.journaliste !== auteur) {
     await createNotif('nouveau_sujet', id, s.code, s.titre, s.journaliste, auteur,
       `${auteur} a validé le séquencier côté Réel Média — ${s.code} · ${s.titre}`);
@@ -4835,6 +4872,7 @@ async function _validerEditoRM(id, opts={}) {
     }
     loadNotifs();
   }
+  });
   refreshUI(id);
 }
 
@@ -4919,6 +4957,7 @@ async function toggleValidationWording(id, type) {
     await upd(id,'Validation Wording édito','cb',newVal);
     s.validationWordingEdito = newVal;
     if(newVal) {
+      await avecLotNotifs(async () => {
       if(s.format==='Brand') {
         // Brand : prochain acteur = validation client → prévenir les contacts Brand (1er + 2e).
         for(const c of contactsBrandANotifier(s, new Set([auteur]))) {
@@ -4931,6 +4970,7 @@ async function toggleValidationWording(id, type) {
           `Wording validé sur ${s.code} — prêt à publier`);
       }
       loadNotifs();
+      });
     }
     refreshUI(id);
   } else if(type==='Brand') {
@@ -4942,8 +4982,8 @@ async function toggleValidationWording(id, type) {
     await upd(id,'Validation Wording Brand','cb',newVal);
     s.validationWordingBrand = newVal;
     if(newVal && s.journaliste && s.journaliste !== auteur) {
-      await createNotif('validation', id, s.code, s.titre, s.journaliste, auteur,
-        `Le wording de ${s.code} est validé, prêt à publier`);
+      await avecLotNotifs(async () => { await createNotif('validation', id, s.code, s.titre, s.journaliste, auteur,
+        `Le wording de ${s.code} est validé, prêt à publier`); });
     }
     loadNotifs();
     refreshUI(id);
@@ -4965,8 +5005,8 @@ async function _validerWordingBrandAvecContact(id, contact) {
   s.contactBrand = contact;
   s.validationWordingBrand = true;
   if(s.journaliste && s.journaliste !== auteur) {
-    await createNotif('validation', id, s.code, s.titre, s.journaliste, auteur,
-      `Le wording de ${s.code} est validé, prêt à publier`);
+    await avecLotNotifs(async () => { await createNotif('validation', id, s.code, s.titre, s.journaliste, auteur,
+      `Le wording de ${s.code} est validé, prêt à publier`); });
   }
   loadNotifs();
   refreshUI(id);
@@ -5007,6 +5047,7 @@ async function toggleValidationSeq(id, type) {
       await api('/pages/'+id,'PATCH',{properties:{Statut:{select:{name:'En tournage'}}}});
       s.statut = 'En tournage';
       renderCards();
+      await avecLotNotifs(async () => {
       // Notif au journaliste
       if(s.journaliste && s.journaliste !== auteur) {
         await createNotif('nouveau_sujet', id, s.code, s.titre, s.journaliste, auteur,
@@ -5021,6 +5062,7 @@ async function toggleValidationSeq(id, type) {
         }
         loadNotifs();
       }
+      });
     }
   } else {
     // Tous les autres formats (MAG, Face Cam, Desk, YouTube, Interne, Prodige)
@@ -5030,8 +5072,8 @@ async function toggleValidationSeq(id, type) {
     if(newVal) {
       // Notif au journaliste que le chef a validé
       if(s.journaliste && s.journaliste !== auteur) {
-        await createNotif('nouveau_sujet', id, s.code, s.titre, s.journaliste, auteur,
-          `${auteur} a validé le séquencier de ${s.code} — ${s.titre}`);
+        await avecLotNotifs(async () => { await createNotif('nouveau_sujet', id, s.code, s.titre, s.journaliste, auteur,
+          `${auteur} a validé le séquencier de ${s.code} — ${s.titre}`); });
         loadNotifs();
       }
     }
@@ -5763,6 +5805,7 @@ async function postComment(sujetId) {
     if(s && currentUser) {
       const msg = `${currentUser.nom} a commenté ${s.code} — ${s.titre}`;
       const chefDest = s.chef || chefParDefaut();
+      await avecLotNotifs(async () => {
       if(chefDest && chefDest !== currentUser.nom)
         await createNotif('commentaire', sujetId, s.code, s.titre, chefDest, currentUser.nom, msg);
       if(s.journaliste && s.journaliste !== currentUser.nom && s.journaliste !== chefDest)
@@ -5770,6 +5813,7 @@ async function postComment(sujetId) {
       // Contacts Brand (1er + 2e), dédup. dejaNotifies = auteur + chefDest + journaliste (identique à l'existant).
       for(const c of contactsBrandANotifier(s, new Set([currentUser.nom, chefDest, s.journaliste])))
         await createNotif('commentaire', sujetId, s.code, s.titre, c, currentUser.nom, msg);
+      });
       loadNotifs();
     }
   } catch(e) {
@@ -7035,8 +7079,8 @@ async function autoStatut(id, field, value){
     newStatut='Séquencier en cours';
   // Notif directe au chef quand séquencier déposé
   if(field==='Lien sequencier' && value && s.chef && currentUser && s.chef !== currentUser?.nom) {
-    await createNotif('nouveau_sujet', id, s.code, s.titre, s.chef, currentUser.nom,
-      `${currentUser.nom} a déposé le séquencier de ${s.code} — ${s.titre}`);
+    await avecLotNotifs(async () => { await createNotif('nouveau_sujet', id, s.code, s.titre, s.chef, currentUser.nom,
+      `${currentUser.nom} a déposé le séquencier de ${s.code} — ${s.titre}`); });
     loadNotifs();
   }
   else if(field==='Séquencier validé' && value===true && cur < statutIndex('En tournage'))
@@ -7255,6 +7299,7 @@ async function onLienBlur(input, id, v){
     // Notif au chef
     const s = sujets.find(sx=>sx.id===id);
     const auteur = currentUser?.nom || 'Équipe';
+    await avecLotNotifs(async () => {
     if(s && s.chef) {
       await createNotif(`v${v}_deposee`, id, s.code, s.titre, s.chef, auteur,
         `${auteur} a déposé la V${v} de ${s.code} — ${s.titre}`);
@@ -7266,6 +7311,7 @@ async function onLienBlur(input, id, v){
         `${auteur} a déposé la V${v} de ${s.code} — ${s.titre}`);
       loadNotifs();
     }
+    });
   }
 }
 
@@ -7502,8 +7548,8 @@ async function createSujet(){
       await api(`/pages/${c.id}`,'PATCH',{properties:{'Dernier numéro':{number:nv}}});
       // Notif au journaliste
       const auteurBrand = currentUser?.nom || 'Inconnu';
-      if(journ) await createNotif('nouveau_sujet', newPageBrand.id, codeVal, titre, journ, auteurBrand,
-        `${auteurBrand} t'a assigné un nouveau sujet : ${codeVal} — ${titre}`);
+      if(journ) await avecLotNotifs(async () => { await createNotif('nouveau_sujet', newPageBrand.id, codeVal, titre, journ, auteurBrand,
+        `${auteurBrand} t'a assigné un nouveau sujet : ${codeVal} — ${titre}`); });
       // Ajouter nouveau client dans DB_CLIENTS_BRAND
       const nomClient=document.getElementById('brand-nom-client').value.trim()||titre;
       await api('/pages','POST',{parent:{database_id:DB_CLIENTS_BRAND},properties:{
@@ -7533,8 +7579,8 @@ async function createSujet(){
       await marquerCreePar(newPageDecli.id); // lot 0 (non-bloquant)
       // Notif au journaliste
       const auteurDecli = currentUser?.nom || 'Inconnu';
-      if(journ) await createNotif('nouveau_sujet', newPageDecli.id, codeVal, titre, journ, auteurDecli,
-        `${auteurDecli} t'a assigné un nouveau sujet : ${codeVal} — ${titre}`);
+      if(journ) await avecLotNotifs(async () => { await createNotif('nouveau_sujet', newPageDecli.id, codeVal, titre, journ, auteurDecli,
+        `${auteurDecli} t'a assigné un nouveau sujet : ${codeVal} — ${titre}`); });
       // Mettre à jour le client dans DB_CLIENTS_BRAND
       await api(`/pages/${client.id}`,'PATCH',{properties:{
         'Dernière lettre':{rich_text:[{text:{content:prochainLettre}}]},
@@ -7578,8 +7624,8 @@ async function createSujet(){
     // Notif au journaliste
     const auteurNom = currentUser?.nom || 'Inconnu';
     if(journ) {
-      await createNotif('nouveau_sujet', pageId, codeVal, titre, journ, auteurNom,
-        `${auteurNom} t'a assigné un nouveau sujet : ${codeVal} — ${titre}`);
+      await avecLotNotifs(async () => { await createNotif('nouveau_sujet', pageId, codeVal, titre, journ, auteurNom,
+        `${auteurNom} t'a assigné un nouveau sujet : ${codeVal} — ${titre}`); });
     }
   }
     closeOv('ov-new');
@@ -8571,8 +8617,8 @@ async function validerIdee(id) {
       i.statut = '✅ Validée';
       // Notif au journaliste
       if(i.proposePar && currentUser && i.proposePar !== currentUser.nom) {
-        await createNotif('nouveau_sujet', id, '', i.titre, i.proposePar, currentUser.nom,
-          `${currentUser.nom} a validé ton idée : ${i.titre}`);
+        await avecLotNotifs(async () => { await createNotif('nouveau_sujet', id, '', i.titre, i.proposePar, currentUser.nom,
+          `${currentUser.nom} a validé ton idée : ${i.titre}`); });
         loadNotifs();
       }
     }
@@ -8595,8 +8641,8 @@ async function declinerIdee(id) {
       i.raisonDeclin=raison;
       // Notif au journaliste
       if(i.proposePar && currentUser && i.proposePar !== currentUser.nom) {
-        await createNotif('retour', id, '', i.titre, i.proposePar, currentUser.nom,
-          `${currentUser.nom} a décliné ton idée : ${i.titre}${raison?' — '+raison:''}`);
+        await avecLotNotifs(async () => { await createNotif('retour', id, '', i.titre, i.proposePar, currentUser.nom,
+          `${currentUser.nom} a décliné ton idée : ${i.titre}${raison?' — '+raison:''}`); });
         loadNotifs();
       }
     }
@@ -8639,8 +8685,8 @@ async function demarrerIdee(id) {
     document.getElementById('ov-idee-detail')?.remove();
     // Notif au journaliste
     if(idee.proposePar && currentUser && idee.proposePar !== currentUser.nom) {
-      await createNotif('nouveau_sujet', newPage.id, codeVal, idee.titre, idee.proposePar, currentUser.nom,
-        `${currentUser.nom} a démarré ton idée en production : ${codeVal} — ${idee.titre}`);
+      await avecLotNotifs(async () => { await createNotif('nouveau_sujet', newPage.id, codeVal, idee.titre, idee.proposePar, currentUser.nom,
+        `${currentUser.nom} a démarré ton idée en production : ${codeVal} — ${idee.titre}`); });
     }
     toast(`🚀 Sujet ${codeVal} créé en production !`,'ok');
     renderIdees();
@@ -9145,8 +9191,8 @@ async function creerTachePerso() {
     }
     await api('/pages', 'POST', {parent: {database_id: DB_TACHES}, properties: props});
     // Notif d'assignation → la personne assignée (createNotif ignore l'auto-notif si assigné == créateur).
-    await createNotif('assignation', carte?.id || '', carte?.code || '', carte?.titre || '', assigne, currentUser.nom,
-      `${currentUser.nom} t'a assigné une tâche : ${titre}`);
+    await avecLotNotifs(async () => { await createNotif('assignation', carte?.id || '', carte?.code || '', carte?.titre || '', assigne, currentUser.nom,
+      `${currentUser.nom} t'a assigné une tâche : ${titre}`); });
     toast('✓ Tâche créée', 'ok');
     document.getElementById('ov-nouvelle-tache')?.remove();
     _tacheCarteChoisie = null;
@@ -9165,8 +9211,8 @@ async function terminerTache(event, id) {
   try {
     await api('/pages/' + id, 'PATCH', {properties: {'Statut': {select: {name: 'Fait'}}}});
     t.statut = 'Fait';
-    await createNotif('achevement', t.sujetLie || '', t.sujetCode || '', t.sujetTitre || '', t.creePar, currentUser.nom,
-      `${currentUser.nom} a terminé la tâche : ${t.titre}`);
+    await avecLotNotifs(async () => { await createNotif('achevement', t.sujetLie || '', t.sujetCode || '', t.sujetTitre || '', t.creePar, currentUser.nom,
+      `${currentUser.nom} a terminé la tâche : ${t.titre}`); });
     document.getElementById('ov-tache-detail')?.remove(); // si finalisée depuis la fiche, on la ferme
     updateBadgeTaches();
     renderTachesPerso();
@@ -9370,8 +9416,8 @@ async function enregistrerTache(id) {
     await api('/pages/' + id, 'PATCH', {properties: props});
     if (assigneChange) {
       // Même formulation que creerTachePerso ; createNotif ignore l'auto-notif si assigné == moi.
-      await createNotif('assignation', carte?.id || '', carte?.code || '', carte?.titre || '', assigne, currentUser.nom,
-        `${currentUser.nom} t'a assigné une tâche : ${titre}`);
+      await avecLotNotifs(async () => { await createNotif('assignation', carte?.id || '', carte?.code || '', carte?.titre || '', assigne, currentUser.nom,
+        `${currentUser.nom} t'a assigné une tâche : ${titre}`); });
     }
     toast('✓ Tâche mise à jour', 'ok');
     document.getElementById('ov-tache-detail')?.remove();
