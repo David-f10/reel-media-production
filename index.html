@@ -2794,7 +2794,7 @@ function prpAnalyser(xml){
   }
 
   // Architecture PAR SÉQUENCE — TOUTES les séquences (pas seulement celles avec audio), clé = id.
-  const archiSeqs = [];
+  const archiSeqs = []; const parUid = new Map();          // ObjectUID (minuscule) → entrée, pour OpenSequenceGuidList
   for (let i = 0; i < brutes.length; i++){
     const s = brutes[i];
     const id = s.getAttribute('ObjectID') || s.getAttribute('ObjectUID');
@@ -2816,7 +2816,9 @@ function prpAnalyser(xml){
     }
     if (!duree) continue;                                  // séquence sans aucun clip → ignorée
     graphs.sort((a, b) => a.debut - b.debut);
-    archiSeqs.push({ id, nom, duree, graphiques: graphs, premierVisuel: premier });
+    const entree = { id, nom, duree, graphiques: graphs, premierVisuel: premier };
+    archiSeqs.push(entree);
+    const uid = s.getAttribute('ObjectUID'); if (uid) parUid.set(uid.toLowerCase(), entree); // pour OpenSequenceGuidList
   }
 
   // Sous-titres — NIVEAU PROJET (décision assumée, pas silencieuse). Les <Caption> sont des objets de PREMIER NIVEAU ;
@@ -2844,6 +2846,40 @@ function prpAnalyser(xml){
     soustitresImportes = { present: true, total: cmItems.length, lus, echecs, lignes };
   }
 
+  // Séquence du montage — PROPOSÉE, jamais décidée (le journaliste peut en choisir une autre dans l'UI).
+  // Priorité : 1) marque « _validé N » — le plugin DUPLIQUE la finale en « _validé », les reprises donnent
+  //            « validé 2 », « validé 3 »… ⛔ numéro comparé comme NOMBRE (« validé 10 » > « validé 9 ») ;
+  //            2) OpenSequenceGuidList — éléments <MZ.PrefixKey.OpenSequenceGuidList.N> sous <Properties>, valeur =
+  //            GUID dans le TEXTE. ⛔ La liste S'ACCUMULE et pointe vers des séquences supprimées : on DESCEND du N
+  //            le plus haut et on prend le PREMIER GUID qui résout vers une séquence non vide (nécessaire, 14/14).
+  //            GUID = attribut ObjectUID de <Sequence>, comparé insensible à la casse ;
+  //            3) repli : une seule séquence non vide → elle ; plusieurs → indéterminé, l'app le DIT (jamais sur 14 réels).
+  let sequenceProposee = { id: null, nom: null, source: 'aucune séquence' };
+  const RE_VALIDE = /valid[ée]\s*(\d*)\s*$/i;
+  if (archiSeqs.length){
+    let hautN = -1, tops = [];
+    for (const e of archiSeqs){ const m = RE_VALIDE.exec(e.nom); if (!m) continue; const n = m[1] ? parseInt(m[1], 10) : 1; if (n > hautN){ hautN = n; tops = [e]; } else if (n === hautN) tops.push(e); }
+    if (tops.length === 1) sequenceProposee = { id: tops[0].id, nom: tops[0].nom, source: 'marque validé', numeroValide: hautN };
+    else if (tops.length > 1) sequenceProposee = { id: null, nom: null, source: 'indéterminé', candidats: tops.map(e => ({ id: e.id, nom: e.nom })) };
+    else {
+      const guids = [];
+      const props = doc.getElementsByTagName('Properties');
+      for (let i = 0; i < props.length; i++){
+        const ch = props[i].children;
+        for (let j = 0; j < ch.length; j++){
+          const mm = /^MZ\.PrefixKey\.OpenSequenceGuidList\.(\d+)$/.exec(ch[j].tagName);
+          if (mm) guids.push({ n: parseInt(mm[1], 10), guid: (ch[j].textContent || '').trim().toLowerCase() });
+        }
+      }
+      guids.sort((a, b) => b.n - a.n);                     // du plus haut au plus bas → premier qui résout
+      let trouve = null;
+      for (const g of guids){ const e = g.guid && parUid.get(g.guid); if (e){ trouve = e; break; } }
+      if (trouve) sequenceProposee = { id: trouve.id, nom: trouve.nom, source: 'séquence active au dernier enregistrement' };
+      else if (archiSeqs.length === 1) sequenceProposee = { id: archiSeqs[0].id, nom: archiSeqs[0].nom, source: 'seule séquence non vide' };
+      else sequenceProposee = { id: null, nom: null, source: 'indéterminé', candidats: archiSeqs.map(e => ({ id: e.id, nom: e.nom })) };
+    }
+  }
+
   // Chemins de TOUS les médias (niveau projet), depuis <ActualMediaFilePath> (absolu + relatif groupés par parent).
   const medias = []; const vusM = new Set(); const parMere = new Map();
   const amfp = doc.getElementsByTagName('ActualMediaFilePath');
@@ -2862,7 +2898,7 @@ function prpAnalyser(xml){
     medias.push({ nom: baseNom(abs || rel), cheminAbsolu: abs, cheminRelatif: rel, volume: volumeDe(abs) });
   }
 
-  return { seqs, inutilisees, archi: { sequences: archiSeqs, soustitresImportes, medias } };
+  return { seqs, inutilisees, archi: { sequences: archiSeqs, sequenceProposee, soustitresImportes, medias } };
 }
 
 // Déclenche le choix d'un .prproj puis l'analyse (sans upload : lecture locale).

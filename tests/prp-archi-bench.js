@@ -72,6 +72,19 @@ function captionCollection(capIds) {
     + '<TranscriptTextSegments ObjectID="' + segId + '"><Coll ObjectRef="' + collId + '"/></TranscriptTextSegments>'
     + '<TranscriptClip ObjectID="' + tcId + '"><Segs ObjectRef="' + segId + '"/></TranscriptClip>';
 }
+// Séquence NON VIDE nommée, avec ObjectUID (pour OpenSequenceGuidList) : un clip vidéo trivial → duree>0.
+function seqArchi(nom, uid) {
+  const m = mediaSrc('CAM.MP4', { abs: '/Volumes/BANC1/x/CAM.MP4', rel: '../x/CAM.MP4' });
+  const v = videoClip(0, 5, m.id); const id = nid();
+  const seq = '<Sequence ObjectID="' + id + '"' + (uid ? ' ObjectUID="' + uid + '"' : '') + '><Name>' + nom + '</Name><ClipItem ObjectRef="' + v.id + '"/></Sequence>';
+  return { xml: m.xml + v.xml + seq, id, uid, nom };
+}
+// <Properties> avec des clés <MZ.PrefixKey.OpenSequenceGuidList.N> (valeur = GUID dans le texte). byN = {N: 'guid'}.
+function propsGuids(byN) {
+  let inner = '';
+  for (const n of Object.keys(byN)) inner += '<MZ.PrefixKey.OpenSequenceGuidList.' + n + '>' + byN[n] + '</MZ.PrefixKey.OpenSequenceGuidList.' + n + '>';
+  return '<Properties>' + inner + '</Properties>';
+}
 const docXml = parts => '<?xml version="1.0" encoding="UTF-8"?><PremiereData>' + parts.join('') + '</PremiereData>';
 
 async function analyser(page, xml) { return await page.evaluate((x) => prpAnalyser(x), xml); }
@@ -181,6 +194,36 @@ async function analyser(page, xml) { return await page.evaluate((x) => prpAnalys
     ok('res.inutilisees existe (forme du retour audio préservée)', Array.isArray(r7.inutilisees));
 
     // ── 8 : COÛT sur un XML gonflé ──────────────────────────────────────────────────────────────────────
+    // ── 9 : sequenceProposee (marque validé numérique → OpenSequenceGuidList descente → repli) ───────────
+    console.log('\n\x1b[1m9 — sequenceProposee : marque validé (nombre) → OpenSequenceGuidList (descente) → repli\x1b[0m');
+    _id = 0;
+    {
+      const a = seqArchi('Montage_validé 9', 'g-9'), b = seqArchi('Montage_validé 10', 'g-10'), c = seqArchi('Derush', 'g-d');
+      const sp = (await analyser(page, docXml([a.xml, b.xml, c.xml]))).archi.sequenceProposee;
+      ok('9a marque validé : « validé 10 » bat « validé 9 » (comparaison NUMÉRIQUE) [' + sp.numeroValide + ']', sp.source === 'marque validé' && /validé 10$/.test(sp.nom) && sp.numeroValide === 10);
+    }
+    {
+      const a = seqArchi('Sujet A', 'GA'), b = seqArchi('Sujet B', 'GB');
+      // .5/.4/.3 pointent vers des séquences supprimées → la descente prend .2 = GB (nécessaire, pas défensif)
+      const r = await analyser(page, docXml([a.xml, b.xml, propsGuids({ 1: 'GA', 2: 'GB', 3: 'DEAD-3', 4: 'DEAD-4', 5: 'DEAD-5' })]));
+      const sp = r.archi.sequenceProposee;
+      ok('9b OpenSequenceGuidList : descend les N morts (5,4,3) → prend .2 = « Sujet B »', sp.source === 'séquence active au dernier enregistrement' && sp.nom === 'Sujet B');
+    }
+    {
+      const a = seqArchi('Sujet A', 'abc-123-def'); // ObjectUID minuscule, clé MAJUSCULE
+      const sp = (await analyser(page, docXml([a.xml, propsGuids({ 1: 'ABC-123-DEF' })]))).archi.sequenceProposee;
+      ok('9c GUID comparé insensible à la casse', sp.nom === 'Sujet A' && sp.source === 'séquence active au dernier enregistrement');
+    }
+    {
+      const sp = (await analyser(page, docXml([seqArchi('Unique', '').xml]))).archi.sequenceProposee;
+      ok('9d repli « seule séquence non vide » (jamais atteint sur 14 réels, mais nécessaire)', sp.source === 'seule séquence non vide' && sp.nom === 'Unique');
+    }
+    {
+      const a = seqArchi('Deux A', 'x1'), b = seqArchi('Deux B', 'x2');
+      const sp = (await analyser(page, docXml([a.xml, b.xml, propsGuids({ 1: 'DEAD' })]))).archi.sequenceProposee;
+      ok('9e indéterminé : aucune clé résolvante + plusieurs séquences → l\'app ne choisit pas', sp.source === 'indéterminé' && sp.id === null && sp.candidats.length === 2);
+    }
+
     console.log('\n\x1b[1m8 — coût sur un XML réaliste (chronométré en page)\x1b[0m');
     const mesure = await page.evaluate(() => {
       // Construit ~30 Mo : plusieurs séquences, chacune avec des clips vidéo/audio + sous-titres.
