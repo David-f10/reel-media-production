@@ -223,6 +223,17 @@ async function analyser(page, xml) { return await page.evaluate((x) => prpAnalys
       const sp = (await analyser(page, docXml([a.xml, b.xml, propsGuids({ 1: 'DEAD' })]))).archi.sequenceProposee;
       ok('9e indéterminé : aucune clé résolvante + plusieurs séquences → l\'app ne choisit pas', sp.source === 'indéterminé' && sp.id === null && sp.candidats.length === 2);
     }
+    {
+      // ⛔ « invalidé » = version REJETÉE : ne doit JAMAIS être pris pour la marque « validé » (sens inverse).
+      const sp = (await analyser(page, docXml([seqArchi('montage invalidé', '').xml]))).archi.sequenceProposee;
+      ok('9f « montage invalidé » n\'est PAS la marque validé (frontière exigée) — source=' + sp.source, sp.source !== 'marque validé');
+    }
+    {
+      // La vraie marque accentée est prise ; « invalidé » à côté est ignorée.
+      const a = seqArchi('montage invalidé', ''), b = seqArchi('montage validé', '');
+      const sp = (await analyser(page, docXml([a.xml, b.xml]))).archi.sequenceProposee;
+      ok('9g « validé » pris, « invalidé » ignoré', sp.source === 'marque validé' && sp.nom === 'montage validé');
+    }
 
     console.log('\n\x1b[1m8 — coût sur un XML réaliste (chronométré en page)\x1b[0m');
     const mesure = await page.evaluate(() => {

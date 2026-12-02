@@ -2855,7 +2855,7 @@ function prpAnalyser(xml){
   //            GUID = attribut ObjectUID de <Sequence>, comparé insensible à la casse ;
   //            3) repli : une seule séquence non vide → elle ; plusieurs → indéterminé, l'app le DIT (jamais sur 14 réels).
   let sequenceProposee = { id: null, nom: null, source: 'aucune séquence' };
-  const RE_VALIDE = /valid[ée]\s*(\d*)\s*$/i;
+  const RE_VALIDE = /(?:^|[\s_\-])validé\s*(\d*)\s*$/i; // ⛔ frontière + accent exigés : rejette « invalidé », « valide »…
   if (archiSeqs.length){
     let hautN = -1, tops = [];
     for (const e of archiSeqs){ const m = RE_VALIDE.exec(e.nom); if (!m) continue; const n = m[1] ? parseInt(m[1], 10) : 1; if (n > hautN){ hautN = n; tops = [e]; } else if (n === hautN) tops.push(e); }
