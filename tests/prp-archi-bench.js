@@ -61,6 +61,17 @@ function caption(startSec, endSec, blockIds) { // blockIds=null → aucun BlockV
   return { id, xml: '<Caption ObjectID="' + id + '"><TimeStart>' + T(startSec) + '</TimeStart><TimeEnd>' + T(endSec) + '</TimeEnd>' + bv + '</Caption>' };
 }
 const sequence = (nom, clipIds) => { const id = nid(); return '<Sequence ObjectID="' + id + '"><Name>' + nom + '</Name>' + clipIds.map(c => '<ClipItem ObjectRef="' + c + '"/>').join('') + '</Sequence>'; };
+// STRUCTURE RÉELLE des sous-titres (vérifiée sur 3 vrais projets) : les <Caption> sont des objets de PREMIER NIVEAU,
+// jamais sous une piste. La seule table qui les désigne est une <CaptionMap> SANS ObjectID, enfant d'une
+// <CaptionCollection>, atteinte seulement via TranscriptClip → TranscriptTextSegments → CaptionCollection. Chaque
+// <CaptionMapItem> porte <First> (un TEMPS en ticks, pas une réf) et <Second ObjectRef=…> vers la Caption.
+function captionCollection(capIds) {
+  const collId = nid(), segId = nid(), tcId = nid();
+  const items = capIds.map((c, i) => '<CaptionMapItem><First>' + T(i) + '</First><Second ObjectRef="' + c + '"/></CaptionMapItem>').join('');
+  return '<CaptionCollection ObjectID="' + collId + '"><CaptionMap>' + items + '</CaptionMap></CaptionCollection>'
+    + '<TranscriptTextSegments ObjectID="' + segId + '"><Coll ObjectRef="' + collId + '"/></TranscriptTextSegments>'
+    + '<TranscriptClip ObjectID="' + tcId + '"><Segs ObjectRef="' + segId + '"/></TranscriptClip>';
+}
 const docXml = parts => '<?xml version="1.0" encoding="UTF-8"?><PremiereData>' + parts.join('') + '</PremiereData>';
 
 async function analyser(page, xml) { return await page.evaluate((x) => prpAnalyser(x), xml); }
@@ -80,9 +91,12 @@ async function analyser(page, xml) { return await page.evaluate((x) => prpAnalys
     const b2 = block(blobFTD(['AnimationType', 'Arial', '- Oui, vraiment.']));            // tiret de dialogue
     const b3a = block(blobFTD(['AnimationType', 'Arial', 'Première partie']));            // multi-blocs : 1/2
     const b3b = block(blobFTD(['AnimationType', 'Arial', 'et la suite']));                //              2/2
-    const cap1 = caption(1.0, 3.0, [b1.id]);
+    const cap1 = caption(1.0, 3.0, [b1.id]);            // Captions de PREMIER NIVEAU (jamais sous la séquence)
     const cap2 = caption(3.5, 5.0, [b2.id]);
     const cap3 = caption(5.5, 8.0, [b3a.id, b3b.id]);
+    const bX = block(blobFTD(['AnimationType', 'Arial', 'Orpheline hors map']));
+    const capOrphan = caption(99.0, 100.0, [bX.id]);    // top-level MAIS absente de la CaptionMap → ne doit PAS compter
+    const capColl = captionCollection([cap1.id, cap2.id, cap3.id]); // la map désigne 3 sous-titres, pas l'orpheline
     const mCam = mediaSrc('CAM001.MP4', { abs: '/Volumes/BANC1/Projet/Rushs/CAM001.MP4', rel: '../Rushs/CAM001.MP4' });
     const mImg = mediaSrc('PHOTO.png', { abs: 'D:\\Projets\\BANC1\\Images\\PHOTO.png', rel: '..\\Images\\PHOTO.png' });
     const mGra = mediaSrc('001-Test.aegraphic', { abs: '/Volumes/BANC1/Projet/Gfx/001-Test.aegraphic', rel: '../Gfx/001-Test.aegraphic' });
@@ -94,21 +108,24 @@ async function analyser(page, xml) { return await page.evaluate((x) => prpAnalys
     const vImg = videoClip(12.0, 16.0, mImg.id);      // image, début 12
     // ⛔ Ordre tel que la traversée LIFO sort vImg (début 12) EN PREMIER, alors que le plus petit début est vGra (0) :
     // « premier visuel » ne peut donc PAS coïncider avec l'ordre de traversée → le tri par début est discriminant.
-    const seq1 = sequence('REEL_MONTAGE_V3', [cap1.id, cap2.id, cap3.id, vGra.id, vGra2.id, vCam.id, vImg.id]);
+    const seq1 = sequence('REEL_MONTAGE_V3', [vGra.id, vGra2.id, vCam.id, vImg.id]); // ⛔ AUCUN caption sous la séquence
     // Deux séquences dédiées pour exercer les natures caméra et image en 1er visuel (sans égalité à 0).
     const cCam = videoClip(0.0, 4.0, mCam.id); const seqCam = sequence('SEQ_CAM', [cCam.id]);
     const cImg = videoClip(0.0, 4.0, mImg.id); const seqImg = sequence('SEQ_IMG', [cImg.id]);
-    const xml1 = docXml([b1.xml, b2.xml, b3a.xml, b3b.xml, cap1.xml, cap2.xml, cap3.xml, mCam.xml, mImg.xml, mGra.xml, mGra2.xml, vGra.xml, vGra2.xml, vCam.xml, vImg.xml, cCam.xml, cImg.xml, seq1, seqCam, seqImg]);
+    const xml1 = docXml([b1.xml, b2.xml, b3a.xml, b3b.xml, bX.xml, cap1.xml, cap2.xml, cap3.xml, capOrphan.xml, capColl, mCam.xml, mImg.xml, mGra.xml, mGra2.xml, vGra.xml, vGra2.xml, vCam.xml, vImg.xml, cCam.xml, cImg.xml, seq1, seqCam, seqImg]);
     const r1 = await analyser(page, xml1);
     const A = r1.archi.sequences.find(s => s.nom === 'REEL_MONTAGE_V3');
     ok('la séquence est présente dans archi.sequences (clé par identité, pas position)', !!A && !!A.id);
     ok('durée séquence = fin la plus tardive (142.5 s)', A && pres(A.duree, 142.5));
     // sous-titres
-    ok('sous-titres present:true, total:3, lus:3, echecs:0', A.soustitres.present === true && A.soustitres.total === 3 && A.soustitres.lus === 3 && A.soustitres.echecs === 0);
-    ok('texte 1 = accents + \\r→espace « Été — bonjour à tous »', A.soustitres.lignes[0].texte === 'Été — bonjour à tous');
-    ok('texte 1 timecodes 1.0→3.0', pres(A.soustitres.lignes[0].debut, 1.0) && pres(A.soustitres.lignes[0].fin, 3.0));
-    ok('texte 2 = tiret de dialogue PRÉSERVÉ « - Oui, vraiment. »', A.soustitres.lignes[1].texte === '- Oui, vraiment.');
-    ok('texte 3 = multi-blocs concaténés « Première partie et la suite »', A.soustitres.lignes[2].texte === 'Première partie et la suite');
+    // Sous-titres : NIVEAU PROJET (archi.soustitresImportes), atteints via la CaptionMap — PAS sous la séquence.
+    const ST = r1.archi.soustitresImportes;
+    ok('sous-titres present:true, total:3, lus:3, echecs:0 (atteints via la vraie structure CaptionMap)', ST.present === true && ST.total === 3 && ST.lus === 3 && ST.echecs === 0);
+    ok('⛔ la Caption ORPHELINE (hors CaptionMap) n\'est PAS comptée (on suit la map, pas un getElementsByTagName aveugle)', ST.total === 3 && !ST.lignes.some(l => /Orpheline/.test(l.texte)));
+    ok('texte 1 = accents + \\r→espace « Été — bonjour à tous »', ST.lignes[0].texte === 'Été — bonjour à tous');
+    ok('texte 1 timecodes 1.0→3.0', pres(ST.lignes[0].debut, 1.0) && pres(ST.lignes[0].fin, 3.0));
+    ok('texte 2 = tiret de dialogue PRÉSERVÉ « - Oui, vraiment. »', ST.lignes[1].texte === '- Oui, vraiment.');
+    ok('texte 3 = multi-blocs concaténés « Première partie et la suite »', ST.lignes[2].texte === 'Première partie et la suite');
     // graphiques
     ok('2 graphiques .aegraphic', A.graphiques.length === 2);
     ok('graphiques triés par début (0 puis 8)', pres(A.graphiques[0].debut, 0) && pres(A.graphiques[1].debut, 8.0));
@@ -134,20 +151,22 @@ async function analyser(page, xml) { return await page.evaluate((x) => prpAnalys
     const v2 = videoClip(0, 5, m2.id);
     const xml2 = docXml([m2.xml, v2.xml, sequence('SANS_ST', [v2.id])]);
     const r2 = await analyser(page, xml2);
-    const B = r2.archi.sequences.find(s => s.nom === 'SANS_ST');
-    ok('present:false, total:0, lus:0, echecs:0 (absence RÉELLE, pas une panne)', B.soustitres.present === false && B.soustitres.total === 0 && B.soustitres.echecs === 0 && B.soustitres.lignes.length === 0);
+    ok('la séquence SANS_ST existe (vidéo seule)', !!r2.archi.sequences.find(s => s.nom === 'SANS_ST'));
+    const B = r2.archi.soustitresImportes; // NIVEAU PROJET : aucune CaptionCollection dans ce doc
+    ok('present:false, total:0, lus:0, echecs:0 (absence RÉELLE, pas une panne)', B.present === false && B.total === 0 && B.echecs === 0 && B.lignes.length === 0);
 
     // ── 3 : sous-titres ILLISIBLES (bloc non décodable + Caption sans bloc) ──────────────────────────────
     console.log('\n\x1b[1m3 — sous-titres ILLISIBLES → present:true, echecs>0 (jamais confondu avec l\'absence)\x1b[0m');
     _id = 0;
     const bBad = block(blobBrut([0xff, 0xff, 0xff, 0xff, 0x10, 0x20])); // aucune chaîne [len][utf8][\0] valide
-    const capBad1 = caption(1, 2, [bBad.id]);   // bloc présent mais non décodable
-    const capBad2 = caption(2, 3, null);        // Caption sans aucun BlockVectorItem
-    const xml3 = docXml([bBad.xml, capBad1.xml, capBad2.xml, sequence('ST_CASSES', [capBad1.id, capBad2.id])]);
+    const capBad1 = caption(1, 2, [bBad.id]);   // Caption désigné, bloc présent mais non décodable → échec
+    const capBad2 = caption(2, 3, null);        // Caption désigné, sans aucun BlockVectorItem → échec
+    const collBad = captionCollection([capBad1.id, capBad2.id]); // désignés par la map, mais illisibles
+    const xml3 = docXml([bBad.xml, capBad1.xml, capBad2.xml, collBad, sequence('ST_CASSES', [])]);
     const r3 = await analyser(page, xml3);
-    const C = r3.archi.sequences.find(s => s.nom === 'ST_CASSES');
-    ok('present:true, total:2, lus:0, echecs:2 (défaut de lecture, PAS une absence)', C.soustitres.present === true && C.soustitres.total === 2 && C.soustitres.lus === 0 && C.soustitres.echecs === 2);
-    ok('aucune ligne émise pour un sous-titre illisible (pas de texte vide trompeur)', C.soustitres.lignes.length === 0);
+    const C = r3.archi.soustitresImportes; // NIVEAU PROJET
+    ok('present:true, total:2, lus:0, echecs:2 (défaut de lecture, PAS une absence)', C.present === true && C.total === 2 && C.lus === 0 && C.echecs === 2);
+    ok('aucune ligne émise pour un sous-titre illisible (pas de texte vide trompeur)', C.lignes.length === 0);
 
     // ── 7 : NON-RÉGRESSION AUDIO ────────────────────────────────────────────────────────────────────────
     console.log('\n\x1b[1m7 — non-régression : l\'extraction audio (seqs) est intacte\x1b[0m');
@@ -168,7 +187,7 @@ async function analyser(page, xml) { return await page.evaluate((x) => prpAnalys
       const TICK = 254016000000;
       const btoaStr = (s) => { let b = ''; for (let i = 0; i < s.length; i++) b += String.fromCharCode(s[i]); return btoa(b); };
       function ftd(txt) { const u = new TextEncoder().encode(txt); const out = new Uint8Array(4 + u.length + 1); out[0] = u.length & 255; out[1] = (u.length >> 8) & 255; out.set(u, 4); return btoaStr(out); }
-      let oid = 0; const id = () => 'o' + (++oid); const parts = [];
+      let oid = 0; const id = () => 'o' + (++oid); const parts = []; const capIds = []; // captions PROJET (vraie structure)
       const NSEQ = 60, NCLIP = 900; // vise ~37 Mo (le plus gros projet observé)
       for (let s = 0; s < NSEQ; s++) {
         const clipIds = [];
@@ -176,15 +195,17 @@ async function analyser(page, xml) { return await page.evaluate((x) => prpAnalys
           const mv = id(); parts.push('<MediaSource ObjectID="' + mv + '"><Name>CAM' + k + '.MP4</Name><ActualMediaFilePath>/Volumes/BANC1/S' + s + '/CAM' + k + '.MP4</ActualMediaFilePath><ActualMediaFilePath>../S' + s + '/CAM' + k + '.MP4</ActualMediaFilePath></MediaSource>');
           const vc = id(); parts.push('<VideoClipTrackItem ObjectID="' + vc + '"><TrackItem><Start>' + (k * TICK) + '</Start><End>' + ((k + 1) * TICK) + '</End></TrackItem><Clip ObjectRef="' + mv + '"/></VideoClipTrackItem>'); clipIds.push(vc);
           const bk = id(); parts.push('<Block ObjectID="' + bk + '"><FormattedTextData>' + ftd('Sous-titre ligne ' + k) + '</FormattedTextData></Block>');
-          const cp = id(); parts.push('<Caption ObjectID="' + cp + '"><TimeStart>' + (k * TICK) + '</TimeStart><TimeEnd>' + ((k + 1) * TICK) + '</TimeEnd><BlockVector><BlockVectorItem Index="0" ObjectRef="' + bk + '"/></BlockVector></Caption>'); clipIds.push(cp);
+          const cp = id(); parts.push('<Caption ObjectID="' + cp + '"><TimeStart>' + (k * TICK) + '</TimeStart><TimeEnd>' + ((k + 1) * TICK) + '</TimeEnd><BlockVector><BlockVectorItem Index="0" ObjectRef="' + bk + '"/></BlockVector></Caption>'); capIds.push(cp); // ⛔ top-level, pas dans clipIds
         }
         parts.push('<Sequence ObjectID="' + id() + '"><Name>SEQ_' + s + '</Name>' + clipIds.map(c => '<ClipItem ObjectRef="' + c + '"/>').join('') + '</Sequence>');
       }
+      // Une seule CaptionCollection/CaptionMap pour tout le projet (comme en réel).
+      parts.push('<CaptionCollection ObjectID="' + id() + '"><CaptionMap>' + capIds.map((c, i) => '<CaptionMapItem><First>' + (i * TICK) + '</First><Second ObjectRef="' + c + '"/></CaptionMapItem>').join('') + '</CaptionMap></CaptionCollection>');
       const xml = '<?xml version="1.0" encoding="UTF-8"?><PremiereData>' + parts.join('') + '</PremiereData>';
       const mo = xml.length / (1024 * 1024);
       const tp = performance.now(); new DOMParser().parseFromString(xml, 'text/xml'); const parseMs = Math.round(performance.now() - tp); // coût partagé, préexistant
       const t0 = performance.now(); const res = prpAnalyser(xml); const ms = Math.round(performance.now() - t0);
-      let nST = 0; res.archi.sequences.forEach(s => nST += s.soustitres.lus);
+      const nST = res.archi.soustitresImportes.lus; // NIVEAU PROJET
       return { mo: Math.round(mo * 10) / 10, ms, parseMs, nSeq: res.archi.sequences.length, nST };
     });
     console.log('    → ' + mesure.mo + ' Mo · prpAnalyser ' + mesure.ms + ' ms (dont parse partagé ' + mesure.parseMs + ' ms → extraction audio+archi ' + (mesure.ms - mesure.parseMs) + ' ms) · ' + mesure.nSeq + ' séquences · ' + mesure.nST + ' sous-titres lus');

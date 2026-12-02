@@ -2801,10 +2801,9 @@ function prpAnalyser(xml){
     if (!id) continue;
     const nn = s.getElementsByTagName('Name')[0];
     const nom = nn ? (nn.textContent || '').trim() : 'sans nom';
-    let duree = 0; const caps = []; const graphs = []; let premier = null;
+    let duree = 0; const graphs = []; let premier = null;  // ⛔ PAS de sous-titres ici : ils sont au niveau PROJET
     for (const o of joignables(s)){
       const tag = o.tagName;
-      if (tag === 'Caption'){ caps.push(o); continue; }
       if (tag === 'VideoClipTrackItem' || tag === 'AudioClipTrackItem'){
         const b = bornes(o); if (!b) continue;
         if (b[1] > duree) duree = b[1];                    // durée séquence = fin la plus tardive (tous clips)
@@ -2815,15 +2814,34 @@ function prpAnalyser(xml){
         }
       }
     }
-    if (!caps.length && !duree) continue;                  // séquence sans aucun clip ni sous-titre → ignorée
-    let lus = 0, echecs = 0; const lignes = [];
-    for (const cap of caps){ const t = texteCaption(cap); if (t == null){ echecs++; continue; } lus++; lignes.push({ debut: tcSec(cap, 'TimeStart'), fin: tcSec(cap, 'TimeEnd'), texte: t }); }
-    lignes.sort((a, b) => a.debut - b.debut);
+    if (!duree) continue;                                  // séquence sans aucun clip → ignorée
     graphs.sort((a, b) => a.debut - b.debut);
-    const soustitres = caps.length
-      ? { present: true, total: caps.length, lus, echecs, lignes }
-      : { present: false, total: 0, lus: 0, echecs: 0, lignes: [] };   // absence RÉELLE ≠ panne (echecs>0)
-    archiSeqs.push({ id, nom, duree, soustitres, graphiques: graphs, premierVisuel: premier });
+    archiSeqs.push({ id, nom, duree, graphiques: graphs, premierVisuel: premier });
+  }
+
+  // Sous-titres — NIVEAU PROJET (décision assumée, pas silencieuse). Les <Caption> sont des objets de PREMIER NIVEAU ;
+  // la seule table qui les désigne est une <CaptionMap> (sans ObjectID) enfant d'une <CaptionCollection>, et la clé
+  // <First> de chaque entrée est un TEMPS en ticks, pas une référence de piste → l'attribution par séquence est
+  // IMPOSSIBLE par cette route (une seule CaptionCollection par projet). Chaîne réelle (vérifiée sur 3 projets) :
+  // CaptionCollection → CaptionMap → CaptionMapItem → <Second ObjectRef> → <Caption>. ⛔ On résout chaque Caption
+  // UNIQUEMENT par l'attribut ObjectRef (jamais par une valeur/texte : les ObjectID sont de petits entiers, collisions).
+  let soustitresImportes = { present: false, total: 0, lus: 0, echecs: 0, lignes: [] }; // absence RÉELLE ≠ panne (echecs>0)
+  const cmItems = [];
+  const colls = doc.getElementsByTagName('CaptionCollection');
+  for (let i = 0; i < colls.length; i++){ const it = colls[i].getElementsByTagName('CaptionMapItem'); for (let j = 0; j < it.length; j++) cmItems.push(it[j]); }
+  if (cmItems.length){
+    let lus = 0, echecs = 0; const lignes = [];
+    for (const it of cmItems){
+      const sec = it.getElementsByTagName('Second')[0];
+      const ref = sec && (sec.getAttribute('ObjectRef') || sec.getAttribute('ObjectURef'));
+      const cap = ref ? index.get(ref) : null;            // désignation par ObjectRef → Caption (ou rien)
+      if (!cap){ echecs++; continue; }                    // sous-titre désigné mais introuvable → échec
+      const t = texteCaption(cap);
+      if (t == null){ echecs++; continue; }               // Caption trouvé mais texte non décodable → échec
+      lus++; lignes.push({ debut: tcSec(cap, 'TimeStart'), fin: tcSec(cap, 'TimeEnd'), texte: t });
+    }
+    lignes.sort((a, b) => a.debut - b.debut);
+    soustitresImportes = { present: true, total: cmItems.length, lus, echecs, lignes };
   }
 
   // Chemins de TOUS les médias (niveau projet), depuis <ActualMediaFilePath> (absolu + relatif groupés par parent).
@@ -2837,11 +2855,14 @@ function prpAnalyser(xml){
   for (const [, chemins] of parMere){
     let abs = '', rel = '';
     for (const c of chemins){ if (!c) continue; if (/^(\/|[A-Za-z]:[\\/])/.test(c)){ if (!abs) abs = c; } else if (!rel) rel = c; }
-    const cle = abs || rel; if (!cle || vusM.has(cle)) continue; vusM.add(cle);
+    const cle = abs || rel; if (!cle || vusM.has(cle)) continue;
+    // ⛔ Ignorer les « médias » SANS fichier (titres / éléments créés dans Premiere) : ni séparateur ni extension.
+    if (!/[\/\\]/.test(cle) && !/\.[a-z0-9]{2,6}$/i.test(cle)) continue;
+    vusM.add(cle);
     medias.push({ nom: baseNom(abs || rel), cheminAbsolu: abs, cheminRelatif: rel, volume: volumeDe(abs) });
   }
 
-  return { seqs, inutilisees, archi: { sequences: archiSeqs, medias } };
+  return { seqs, inutilisees, archi: { sequences: archiSeqs, soustitresImportes, medias } };
 }
 
 // Déclenche le choix d'un .prproj puis l'analyse (sans upload : lecture locale).
