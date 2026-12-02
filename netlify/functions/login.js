@@ -92,7 +92,8 @@ exports.handler = async (event) => {
           nomComplet: pr['Nom complet']?.rich_text?.[0]?.plain_text || '',
           role: pr.Role?.select?.name || '',
           contactBrandDefaut: pr['Contact Brand défaut']?.checkbox || false,
-          chefDefaut: pr['Chef défaut']?.checkbox || false
+          chefDefaut: pr['Chef défaut']?.checkbox || false,
+          toutesNotifs: pr['Reçoit toutes les notifications']?.checkbox || false
           // acces / peutGererAcces NE descendent PLUS ici : non authentifié, ils révéleraient QUI porte
           // la clé « gère les accès ». L'écran de gestion les relit par le proxy, une fois connecté.
         };
