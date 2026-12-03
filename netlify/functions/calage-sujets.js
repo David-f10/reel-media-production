@@ -5,10 +5,11 @@
 //
 // ⛔ PRÉ-REQUIS (cf. rapport de PR) :
 //   1. ACTIVER l'API Google Sheets sur le projet GCP (distincte de l'API Drive). Sinon 403.
-//   2. Variables Netlify (aucune valeur réelle dans le dépôt) :
-//      CALAGE_SHEET_ID · CALAGE_ONGLETS {format:{onglet,type:'prerempli'|'brand'}} · CALAGE_STATUT_MAP {havana:feuille}
-//      CALAGE_ENTETES {code,titre,statut,journaliste} (libellés d'en-tête) · CALAGE_CHAMPS {code,titre,statut,journaliste,format} (props Notion DB_PROD)
-//      CALAGE_ALIAS {codeHAVANA:codeFeuille} (nomenclature gelée — jamais réécrite) · CALAGE_DB (option : base « Calages »).
+//   2. Config NON SENSIBLE (onglets, statuts, en-têtes, champs Notion) : dans _calage-config.js (option b — le total
+//      des variables Netlify dépassait le plafond 4 Ko d'AWS Lambda). Une variable d'env de même nom la SURCHARGE.
+//   3. Variables Netlify restantes (aucune valeur réelle dans le dépôt) :
+//      CALAGE_SHEET_ID (identifiant de la feuille) · CALAGE_ALIAS {codeHAVANA:codeFeuille} (nomenclature gelée — jamais
+//      réécrite) · CALAGE_DB (option : base « Calages »).
 //
 // Anti-TOCTOU : au 2e clic on NE fait confiance à aucun instantané. On RELIT la feuille, on RECALCULE le plan, et
 // on n'écrit que l'intersection « codes montrés au 1er clic (codesPrevus) ∩ encore sûrs maintenant ». Ce qui est
@@ -17,6 +18,7 @@
 const { verifyUser } = require('./_auth');
 const { getSA } = require('./_drive');
 const { planifier } = require('./_calage');
+const CFG = require('./_calage-config');   // config non sensible par défaut (option b) ; une variable d'env la surcharge
 
 const DB_PROD = '01a8dc7d-1cc2-4209-9afe-a3bd90a87e20';
 const DB_EQUIPE = 'df0e44e1-7c9c-4427-a9c2-af7b6da78fcb';
@@ -85,7 +87,8 @@ async function sheetsStructUpdate(sheetId, requests, token) {
 // Lit feuille + HAVANA et renvoie { plan, grilleDe, ENTETES }. Pur vis-à-vis de l'écriture (ne touche à rien).
 async function construirePlan(token) {
   const SHEET_ID = process.env.CALAGE_SHEET_ID; if (!SHEET_ID) throw new Error('config manquante : CALAGE_SHEET_ID');
-  const ONGLETS = envJSON('CALAGE_ONGLETS'), statutMap = envJSON('CALAGE_STATUT_MAP'), ENTETES = envJSON('CALAGE_ENTETES'), CHAMPS = envJSON('CALAGE_CHAMPS');
+  // Défaut = _calage-config.js (sorti des variables d'env, option b) ; la variable d'env de même nom, si présente, surcharge.
+  const ONGLETS = envJSON('CALAGE_ONGLETS', CFG.ONGLETS), statutMap = envJSON('CALAGE_STATUT_MAP', CFG.STATUT_MAP), ENTETES = envJSON('CALAGE_ENTETES', CFG.ENTETES), CHAMPS = envJSON('CALAGE_CHAMPS', CFG.CHAMPS);
   const aliasMapRaw = envJSON('CALAGE_ALIAS', {}); const aliasMap = {}; for (const k of Object.keys(aliasMapRaw)) aliasMap[norm(k)] = norm(aliasMapRaw[k]); // alias normalisés des deux côtés
   const NOTION_TOKEN = process.env.NOTION_TOKEN;
 
