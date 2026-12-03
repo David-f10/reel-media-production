@@ -35,7 +35,9 @@ function nomComplet(prenom, equipe) { const m = (equipe || []).find(x => x && x.
 //                      on SIGNALE le client entier et on n'insère rien chez lui. separateurOk=false : pas exactement
 //                      une ligne vide après le bloc → frontière douteuse, on SIGNALE au lieu d'insérer.
 //   registre         : { [prefixe]: { derniereLettre } }  (DB_CLIENTS_BRAND)
-//   ongletDe         : (format) => onglet | ''            (Brand → 'Brand' ; sinon onglet pré-rempli ; '' si inconnu)
+//   ongletDe         : (format) => { onglet, type }       (type:'brand'|'prerempli' ; onglet='' si format inconnu).
+//                      ⛔ La détection Brand se fait sur le TYPE, jamais sur le NOM de l'onglet : le nom réel porte un
+//                      emoji (« ✏️ Brand ») et ne vaut pas la chaîne 'Brand'. Détecter par nom = insertion muette perdue.
 function planifier(entree) {
   const { sujets = [], statutMap = {}, equipe = [], prerempli = {}, codesTousOnglets = {}, brandFeuille = {}, registre = {}, aliasMap = {}, ongletDe } = entree || {};
   const aEcrire = [], aLaMain = [], dejaAJour = []; const jInconnus = new Set();
@@ -55,7 +57,8 @@ function planifier(entree) {
       continue;
     }
 
-    const onglet = ongletDe ? ongletDe(s.format) : '';
+    const o = ongletDe ? ongletDe(s.format) : null;
+    const onglet = (o && o.onglet) || '';
     // E4 : un format sans onglet configuré n'est pas une action « à la main » par sujet — on COMPTE le format
     // et on l'affiche en UNE ligne d'en-tête de rapport (« format X : n sujets, aucun onglet »).
     if (!onglet) { const f = s.format || '(vide)'; formatsSansOnglet[f] = (formatsSansOnglet[f] || 0) + 1; continue; }
@@ -74,7 +77,7 @@ function planifier(entree) {
 
     const ligne = { code, onglet, titre: s.titre, statutFeuille, journaliste: jnom };
 
-    if (onglet === 'Brand') {
+    if (o.type === 'brand') {                               // ⛔ par TYPE, jamais par le nom de l'onglet (cf. en-tête)
       const { prefixe, lettre } = decouperCodeBrand(code);
       const bloc = brandFeuille[prefixe];
       if (!bloc || !bloc.present) { signaler(code, 'client (bloc) inexistant dans la feuille — à créer à la main'); continue; }
