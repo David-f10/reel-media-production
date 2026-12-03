@@ -30,13 +30,17 @@ function nomComplet(prenom, equipe) { const m = (equipe || []).find(x => x && x.
 //   equipe           : [{ nom, nomComplet }]              (depuis Notion)
 //   prerempli        : { [onglet]: { [code]: { vide:bool, contenu:{titre,statut,journ} } } }  (lu de la feuille)
 //   codesTousOnglets : { [code]: onglet }                 (présence de CHAQUE code dans toute la feuille)
-//   brandFeuille     : { [prefixe]: { present:bool, lettres:[..], derniereLigne:int, separateurOk:bool } }
+//   brandFeuille     : { [prefixe]: { present:bool, lettres:[..], derniereLigne:int, contigu:bool, separateurOk:bool } }
+//                      contigu=false : le préfixe réapparaît plus bas (bloc coupé) → on ne devine pas sa fin,
+//                      on SIGNALE le client entier et on n'insère rien chez lui. separateurOk=false : pas exactement
+//                      une ligne vide après le bloc → frontière douteuse, on SIGNALE au lieu d'insérer.
 //   registre         : { [prefixe]: { derniereLettre } }  (DB_CLIENTS_BRAND)
 //   ongletDe         : (format) => onglet | ''            (Brand → 'Brand' ; sinon onglet pré-rempli ; '' si inconnu)
 function planifier(entree) {
   const { sujets = [], statutMap = {}, equipe = [], prerempli = {}, codesTousOnglets = {}, brandFeuille = {}, registre = {}, aliasMap = {}, ongletDe } = entree || {};
   const aEcrire = [], aLaMain = [], dejaAJour = []; const jInconnus = new Set();
   let divergences = 0;                                    // compteur INFORMATIF (jamais une action) : lignes remplies
+  const formatsSansOnglet = {};                           // E4 : agrégé { [format]: n } → une ligne d'en-tête de rapport, pas N « à la main »
   const signaler = (code, raison) => aLaMain.push({ code, raison });
 
   for (const s of sujets) {
@@ -52,7 +56,9 @@ function planifier(entree) {
     }
 
     const onglet = ongletDe ? ongletDe(s.format) : '';
-    if (!onglet) { signaler(code, 'format sans onglet cible (' + s.format + ')'); continue; }
+    // E4 : un format sans onglet configuré n'est pas une action « à la main » par sujet — on COMPTE le format
+    // et on l'affiche en UNE ligne d'en-tête de rapport (« format X : n sujets, aucun onglet »).
+    if (!onglet) { const f = s.format || '(vide)'; formatsSansOnglet[f] = (formatsSansOnglet[f] || 0) + 1; continue; }
 
     // Statut : fail-closed si non mappé (on ne devine jamais un statut).
     const statutFeuille = statutMap[s.statut];
@@ -72,12 +78,18 @@ function planifier(entree) {
       const { prefixe, lettre } = decouperCodeBrand(code);
       const bloc = brandFeuille[prefixe];
       if (!bloc || !bloc.present) { signaler(code, 'client (bloc) inexistant dans la feuille — à créer à la main'); continue; }
+      // #9 — bloc coupé en deux : le préfixe réapparaît plus bas. On ne devine pas où finit le bloc ni ce qu'il
+      // contient vraiment → on SIGNALE le client ENTIER, on n'insère rien chez lui ; les autres clients continuent.
+      if (bloc.contigu === false) { signaler(code, 'bloc client non contigu dans la feuille (réapparaît plus bas) — client entier à vérifier à la main'); continue; }
       const lettres = bloc.lettres || [];
       if (lettres.includes(lettre)) { dejaAJour.push(code); continue; }           // déjà posée
       const mx = maxLettre(lettres);
       const regLast = (registre[prefixe] && registre[prefixe].derniereLettre) || '';
       if (regLast && cmpLettre(mx, regLast) > 0) { signaler(code, 'feuille en avance sur le registre (lettre posée à la main) — à vérifier'); continue; }
       if (mx && cmpLettre(lettre, mx) < 0) { signaler(code, 'au milieu du bloc (lettre antérieure à la dernière de la feuille) — à placer à la main'); continue; }
+      // #10 — on insère en fin de bloc, AVANT l'unique ligne vide séparatrice. Si la frontière n'est pas « exactement
+      // une ligne vide » (collée au bloc suivant, ou deux vides), on ne sait pas placer proprement → SIGNALER.
+      if (bloc.separateurOk === false) { signaler(code, 'séparateur de bloc inhabituel (pas exactement une ligne vide après le bloc) — à placer à la main'); continue; }
       aEcrire.push(Object.assign(ligne, { mode: 'inserer', prefixe, lettre, apresLigne: bloc.derniereLigne }));
       continue;
     }
@@ -94,7 +106,15 @@ function planifier(entree) {
     if (c.titre !== s.titre || c.statut !== statutFeuille) divergences++; // informatif seulement, jamais dans aLaMain
   }
 
-  return { aEcrire, aLaMain, journalistesInconnus: [...jInconnus], dejaAJour, divergences };
+  // #2 — les missions Brand d'un même client ressortent en ordre de lettre (K, L, M), pour que l'insertion les pose
+  // dans cet ordre dans la feuille. Les 'remplir' (préfixe absent) sont regroupés à part, leur ordre est sans effet.
+  aEcrire.sort((a, b) => {
+    const ap = a.prefixe || '', bp = b.prefixe || '';
+    if (ap !== bp) return ap < bp ? -1 : ap > bp ? 1 : 0;
+    return cmpLettre(a.lettre || '', b.lettre || '');
+  });
+
+  return { aEcrire, aLaMain, journalistesInconnus: [...jInconnus], dejaAJour, divergences, formatsSansOnglet: Object.keys(formatsSansOnglet).map(f => ({ format: f, n: formatsSansOnglet[f] })) };
 }
 
 module.exports = { planifier, cmpLettre, maxLettre, decouperCodeBrand, nomComplet };
