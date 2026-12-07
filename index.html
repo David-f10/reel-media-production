@@ -259,14 +259,7 @@
       <div class="field"><div class="field-label">Titre *</div><input type="text" id="n-titre" placeholder="Ex: Reportage sur l'IA en rédaction"></div>
       <div class="field">
         <div class="field-label">Format *</div>
-        <div class="fmt-grid">
-          <div class="fmt-opt" onclick="selFmt('MAG',this)">MAG</div>
-          <div class="fmt-opt" onclick="selFmt('Brand',this)">Brand</div>
-          <div class="fmt-opt" onclick="selFmt('Face Cam',this)">Face Cam <span style="font-size:9px;opacity:0.6">▾</span></div>
-          <div class="fmt-opt" onclick="selFmt('Desk',this)">Desk <span style="font-size:9px;opacity:0.6">▾</span></div>
-          <div class="fmt-opt" onclick="selFmt('YouTube',this)">YouTube</div>
-          <div class="fmt-opt" onclick="selFmt('Interne',this)">⚙️ Interne</div>
-        </div>
+        <div class="fmt-grid"><!-- rempli par renderFmtGrid() depuis FMT_GRID (source unique) --></div>
         <div id="code-prev" style="display:none;margin-top:8px;font-family:var(--mono);font-size:12px;color:var(--red)">Code : <strong id="code-prev-val"></strong></div>
         <div id="sous-format-panel" style="display:none;margin-top:8px">
           <div class="field-label" style="margin-bottom:4px">Sous-format</div>
@@ -616,6 +609,20 @@ const STATUS_ORDER=['Brief / Idée','Séquencier en cours','Séquencier validé'
 const STATUTS_MONTAGE = ['Montage','Retours','Validation chef','PAD'];
 const FMT_COLORS={MAG:'#378ADD',Brand:'#EF9F27','Face Cam':'#e63946',YouTube:'#1D9E75',Desk:'#888780',Prodige:'#D4537E',Interne:'#5A5A70'};
 const NEEDS_TOUR=['MAG','Brand','Face Cam','YouTube','Prodige'];
+// ── Source UNIQUE des formats (PR 0 : dédup des 3 listes qui existaient). Les DEUX ordres sont distincts et le
+// restent : FMT_GRID = ordre de la grille « Nouveau sujet » ; FMT_OPTIONS_SELECT = ordre des selects d'idée. ──
+const FMT_OPTIONS_SELECT=['MAG','Desk','Face Cam','Brand','YouTube','Interne'];
+// La grille porte, par format : l'argument selFmt (= identité), le libellé VISIBLE, et son décor (chevron/icône).
+// ⛔ Le libellé affiché doit toujours égaler l'argument selFmt (un bouton « Brand » qui appelle selFmt('MAG')
+// créerait un MAG → code M au lieu de B, irréversible). Verrouillé par tests/mv-grille-formats-smoke.js.
+const FMT_GRID=[
+  {arg:'MAG',label:'MAG'},
+  {arg:'Brand',label:'Brand'},
+  {arg:'Face Cam',label:'Face Cam',chevron:true},
+  {arg:'Desk',label:'Desk',chevron:true},
+  {arg:'YouTube',label:'YouTube'},
+  {arg:'Interne',label:'Interne',icone:'⚙️'}
+];
 let sujets=[],sujetsArchives=[],idees=[],taches=[],compteurs={},clients=[],equipe=[],activeFmt=null,brandMode=null,curFilter={format:null,etat:null};
 let mapClientsParCode = new Map(); // code client → nom, reconstruite à chaque (re)chargement de `clients`
 let currentUser=null; // {id, nom, role}
@@ -634,6 +641,41 @@ function getPrefixe(p){
   if(typeof prop==='string')return prop;
   return'';
 }
+
+// Ingestion des compteurs (PR 0 : fabrique UNIQUE, remplaçant 3 boucles identiques). Comportement inchangé :
+// toujours keyé par le TITRE composite de la base compteurs (le couple Format×Média, c'est la PR 1).
+function ingestCompteurs(results){
+  const c={};
+  (results||[]).forEach(p=>{
+    const pr=p.properties;
+    const fmt=pr.Format?.title?.[0]?.plain_text||'';
+    const prefixe=getPrefixe(pr);
+    const dernierNumero=pr['Dernier numéro']?.number??0;
+    c[fmt]={id:p.id,prefixe,dernierNumero,prochainCode:`${prefixe}${dernierNumero+1}`};
+  });
+  return c;
+}
+
+// Rend la grille de formats depuis FMT_GRID (source unique). ⛔ JAMAIS une grille vide muette : si la source est
+// vide ou si le rendu lève, on affiche une ERREUR NOMMÉE et VISIBLE (idiome « … indisponible : X ») + console.error,
+// et createSujet bloque déjà faute de format sélectionnable. Verrouillé par le mordant du banc.
+function renderFmtGrid(){
+  const el=document.querySelector('.fmt-grid');
+  if(!el){console.error('Grille de formats : conteneur .fmt-grid introuvable');return;}
+  try{
+    if(!Array.isArray(FMT_GRID)||!FMT_GRID.length) throw new Error('FMT_GRID vide');
+    el.innerHTML=FMT_GRID.map(f=>{
+      const ico=f.icone?f.icone+' ':'';
+      const chev=f.chevron?' <span style="font-size:9px;opacity:0.6">▾</span>':'';
+      return `<div class="fmt-opt" onclick="selFmt('${f.arg}',this)">${ico}${f.label}${chev}</div>`;
+    }).join('');
+    if(!el.querySelector('.fmt-opt')) throw new Error('aucun format produit');
+  }catch(e){
+    el.innerHTML='<div class="fmt-grid-erreur" style="color:var(--red);font-size:12px;padding:8px">⚠️ Grille de formats indisponible : '+e.message+'</div>';
+    console.error('Grille de formats indisponible : '+e.message);
+  }
+}
+if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',renderFmtGrid); else renderFmtGrid();
 
 function getCode(pr){
   const prop=pr['Code'];
@@ -784,14 +826,7 @@ async function loadSujets(){
       api(`/databases/${DB_CLIENTS_BRAND}/query`,'POST',{sorts:[{property:'Code',direction:'ascending'}]})
     ]);
     sujets=prod.results.map(parsePage);
-    compteurs={};
-    comp.results.forEach(p=>{
-      const pr=p.properties;
-      const fmt=pr.Format?.title?.[0]?.plain_text||'';
-      const prefixe=getPrefixe(pr);
-      const dernierNumero=pr['Dernier numéro']?.number??0;
-      compteurs[fmt]={id:p.id,prefixe,dernierNumero,prochainCode:`${prefixe}${dernierNumero+1}`};
-    });
+    compteurs=ingestCompteurs(comp.results);
     clients=cli.results.map(p=>{
       const pr=p.properties;
       return{id:p.id,
@@ -1037,14 +1072,7 @@ async function openNouveau(){
       api(`/databases/${DB_COMP}/query`,'POST',{}),
       api(`/databases/${DB_CLIENTS_BRAND}/query`,'POST',{sorts:[{property:'Code',direction:'ascending'}]})
     ]);
-    compteurs={};
-    comp.results.forEach(p=>{
-      const pr=p.properties;
-      const fmt=pr.Format?.title?.[0]?.plain_text||'';
-      const prefixe=getPrefixe(pr);
-      const dernierNumero=pr['Dernier numéro']?.number??0;
-      compteurs[fmt]={id:p.id,prefixe,dernierNumero,prochainCode:`${prefixe}${dernierNumero+1}`};
-    });
+    compteurs=ingestCompteurs(comp.results);
     // Clients frais aussi (code Brand calculé depuis le réel + dropdown déclinaison à jour)
     clients=cli.results.map(p=>{
       const pr=p.properties;
@@ -8531,7 +8559,7 @@ function ouvrirIdee(id) {
   modal.className = 'overlay open';
   modal.id = 'ov-idee-detail';
   const col = IDEE_COLORS[i.statut]||'#888';
-  const fmtOptions = ['MAG','Desk','Face Cam','Brand','YouTube','Interne'];
+  const fmtOptions = FMT_OPTIONS_SELECT;
   const isChef = currentUser?.role === 'Chef';
   modal.innerHTML = `<div class="modal" style="max-width:520px">
     <div class="modal-hdr">
@@ -8701,7 +8729,7 @@ function openNouvelleIdee() {
   const modal = document.createElement('div');
   modal.className = 'overlay open';
   modal.id = 'ov-nouvelle-idee';
-  const fmtOptions = ['MAG','Desk','Face Cam','Brand','YouTube','Interne'];
+  const fmtOptions = FMT_OPTIONS_SELECT;
   modal.innerHTML = `<div class="modal" style="max-width:480px">
     <div class="modal-hdr">
       <div class="modal-title">💡 Nouvelle idée</div>
@@ -9723,14 +9751,7 @@ async function appLoadData() {
     sujets = prod.results.map(parsePage);
     sujetsArchives = [];
     _archivesRecherche = false; // ↻ vide le cache archives → le flag doit retomber (sinon bloc « Archives (0) » fantôme)
-    compteurs = {};
-    comp.results.forEach(p => {
-      const pr = p.properties;
-      const fmt = pr.Format?.title?.[0]?.plain_text || '';
-      const prefixe = getPrefixe(pr);
-      const dernierNumero = pr['Dernier numéro']?.number ?? 0;
-      compteurs[fmt] = {id:p.id, prefixe, dernierNumero, prochainCode:`${prefixe}${dernierNumero+1}`};
-    });
+    compteurs = ingestCompteurs(comp.results);
     clients = cli.results.map(p => {
       const pr = p.properties;
       return {
