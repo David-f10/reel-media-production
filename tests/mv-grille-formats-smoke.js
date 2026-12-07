@@ -93,6 +93,25 @@ const ICONE = ['Interne'];              // ⚙️ sur lui seul
     // Le point qui compte : l'ordre des selects n'est PAS celui de la grille.
     ok('5. l\'ordre des selects DIFFÈRE de celui de la grille (ne jamais les collapser)', !eq(SELECT, GRILLE) && eq(selA, SELECT) && eq(selB, SELECT) && !eq(selA, GRILLE));
 
+    // ── GARDE DE RENDU (la grille dépend désormais du JS) ──
+    console.log('\n\x1b[1mGarde de rendu — jamais de grille vide muette\x1b[0m');
+    const garde = await page.evaluate(() => {
+      const el = document.querySelector('.fmt-grid');
+      if (typeof renderFmtGrid !== 'function' || typeof FMT_GRID === 'undefined') return { skip: true };
+      const mapOrig = FMT_GRID.map;
+      FMT_GRID.map = () => { throw new Error('test : rendu cassé'); };      // force le rendu à lever
+      try { renderFmtGrid(); } catch (e) { /* le garde doit l'avaler, pas propager */ }
+      FMT_GRID.map = mapOrig;
+      const opts = el.querySelectorAll('.fmt-opt').length;
+      const err = el.querySelector('.fmt-grid-erreur');
+      const txt = err ? err.textContent : '';
+      renderFmtGrid();                                                       // restaure la vraie grille
+      return { opts, nomme: /indisponible/.test(txt), propage: false, restaure: el.querySelectorAll('.fmt-opt').length };
+    });
+    ok('G. rendu qui lève → erreur NOMMÉE visible + ZÉRO .fmt-opt (jamais une grille vide muette)',
+      !garde.skip && garde.opts === 0 && garde.nomme === true);
+    ok('G. après restauration, la vraie grille revient (6 formats)', !garde.skip && garde.restaure === 6);
+
     console.log('\n' + (fails ? '\x1b[31m' + fails + ' FAIL' : '\x1b[32mTOUT VERT') + '\x1b[0m');
   } catch (e) {
     console.error('ERREUR BANC :', e && e.stack || e); fails++;
