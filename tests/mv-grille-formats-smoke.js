@@ -7,7 +7,8 @@
 //   1. les SIX libellés de la grille, dans l'ORDRE exact : MAG · Brand · Face Cam · Desk · YouTube · Interne
 //   2. le chevron ▾ sur Face Cam ET Desk, et sur EUX SEULS
 //   3. l'icône ⚙️ sur Interne (et sur elle seule)
-//   4. chaque .fmt-opt appelle selFmt avec la MÊME chaîne (l'identité du format)
+//   4. le LIBELLÉ VISIBLE de chaque .fmt-opt (sans ▾, sans ⚙️, trimé) == l'argument selFmt du MÊME bouton
+//      — un bouton « Brand » qui appelle selFmt('MAG') créerait un MAG (code M au lieu de B) : irréversible.
 //   5. les DEUX selects d'idée gardent LEUR ordre — MAG · Desk · Face Cam · Brand · YouTube · Interne —
 //      qui n'est PAS celui de la grille. Unifier sans distinguer les deux ordres les collapserait : interdit.
 //
@@ -48,13 +49,19 @@ const ICONE = ['Interne'];              // ⚙️ sur lui seul
     console.log('\n\x1b[1mGrille de formats — ordre, chevrons, icône, selFmt\x1b[0m');
     const grille = await page.evaluate(() => [...document.querySelectorAll('.fmt-grid .fmt-opt')].map(el => ({
       arg: ((el.getAttribute('onclick') || '').match(/selFmt\('([^']*)'/) || [])[1] || null,
-      texte: el.textContent,
+      // libellé VISIBLE normalisé : sans le chevron ▾ (U+25BE), sans l'engrenage ⚙️ (U+2699 + U+FE0F), espaces réduits.
+      label: el.textContent.replace(/[▾⚙️]/g, '').replace(/\s+/g, ' ').trim(),
       chevron: el.textContent.includes('▾'),
       icone: el.textContent.includes('⚙️')
     })));
 
     ok('1. six formats, dans l\'ordre MAG·Brand·Face Cam·Desk·YouTube·Interne [' + grille.map(g => g.arg).join('·') + ']', eq(grille.map(g => g.arg), GRILLE));
-    ok('4. chaque .fmt-opt appelle selFmt avec la chaîne du format (argument = libellé)', grille.every(g => g.arg !== null) && eq(grille.map(g => g.arg), GRILLE));
+    // ⛔ LE point critique : le LIBELLÉ VISIBLE de chaque bouton DOIT égaler son argument selFmt. Sans ça, un bouton
+    // « Brand » peut appeler selFmt('MAG') → le journaliste crée un MAG en croyant faire un Brand : code M au lieu de B,
+    // la SEULE chose irréversible du lot. On compare le libellé normalisé à l'argument du MÊME bouton.
+    const desaccord = grille.filter(g => g.label !== g.arg).map(g => '«' + g.label + '»→selFmt(' + g.arg + ')');
+    ok('4. libellé visible === argument selFmt, bouton par bouton' + (desaccord.length ? ' [' + desaccord.join(', ') + ']' : ''),
+      grille.length === 6 && grille.every(g => g.arg !== null && g.label === g.arg));
     const avecChevron = grille.filter(g => g.chevron).map(g => g.arg);
     ok('2. chevron ▾ sur Face Cam ET Desk, et EUX SEULS [' + avecChevron.join('·') + ']', eq(avecChevron, CHEVRON));
     const avecIcone = grille.filter(g => g.icone).map(g => g.arg);
