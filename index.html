@@ -594,7 +594,6 @@ const DB_MUSIQUES='d9d3579257bc49059e6cd683a8b02fef';
 // Seuil du verrou relevé Brand (en dur, Europe/Paris CET = +01:00). Toute version CRÉÉE après ce seuil, sur un
 // sujet Brand, exige son relevé avant qu'on puisse déposer la suivante. Les versions antérieures sont antidatées.
 const SEUIL_RELEVE_MS = Date.parse('2026-11-06T10:45:00+01:00');
-const FORMATS_INTERNES = ['Interne'];
 const DB_COMMENTS='45fda8a6-dfbc-42c1-a26f-de09c289037b';
 const DB_COMP='f9b8d090-6c9e-4513-a67c-db2d82941a29';
 const DB_CLIENTS='228c6efb-eb59-42ef-8926-7ce34816cb96';
@@ -607,11 +606,11 @@ const STATUS_ORDER=['Brief / Idée','Séquencier en cours','Séquencier validé'
 // l'affichage « relevé manquant » (pastille/compte/filtre). ⚠️ NE confond PAS avec le VERROU : le seuil du
 // 6 nov. ne vit QUE sur le chemin verrou (releveManquantNoyau + gardes de loadVersions/ajouterVersion/pop-up).
 const STATUTS_MONTAGE = ['Montage','Retours','Validation chef','PAD'];
-const FMT_COLORS={MAG:'#378ADD',Brand:'#EF9F27','Face Cam':'#e63946',YouTube:'#1D9E75',Desk:'#888780',Prodige:'#D4537E',Interne:'#5A5A70'};
+const FMT_COLORS={MAG:'#378ADD',Brand:'#EF9F27','Face Cam':'#e63946',YouTube:'#1D9E75',Desk:'#888780',Prodige:'#D4537E',Carousel:'#A78BFA',Interne:'#5A5A70'};
 const NEEDS_TOUR=['MAG','Brand','Face Cam','YouTube','Prodige'];
 // ── Source UNIQUE des formats (PR 0 : dédup des 3 listes qui existaient). Les DEUX ordres sont distincts et le
 // restent : FMT_GRID = ordre de la grille « Nouveau sujet » ; FMT_OPTIONS_SELECT = ordre des selects d'idée. ──
-const FMT_OPTIONS_SELECT=['MAG','Desk','Face Cam','Brand','YouTube','Interne'];
+const FMT_OPTIONS_SELECT=['MAG','Desk','Face Cam','Brand','YouTube','Carousel','Interne'];
 // La grille porte, par format : l'argument selFmt (= identité), le libellé VISIBLE, et son décor (chevron/icône).
 // ⛔ Le libellé affiché doit toujours égaler l'argument selFmt (un bouton « Brand » qui appelle selFmt('MAG')
 // créerait un MAG → code M au lieu de B, irréversible). Verrouillé par tests/mv-grille-formats-smoke.js.
@@ -621,8 +620,17 @@ const FMT_GRID=[
   {arg:'Face Cam',label:'Face Cam',chevron:true},
   {arg:'Desk',label:'Desk',chevron:true},
   {arg:'YouTube',label:'YouTube'},
-  {arg:'Interne',label:'Interne',icone:'⚙️'}
+  {arg:'Carousel',label:'Carousel',ficheSimple:true},
+  {arg:'Interne',label:'Interne',icone:'⚙️',ficheSimple:true}
 ];
+// ficheSimpleDe(format) : le format a-t-il la fiche LÉGÈRE (📌 Statut + livrables, sans la chaîne tournage/stockage/
+// montage/versions) ? Capacité portée par la métadonnée, pas par une identité en dur. ⛔ Repli EXPLICITE : un format
+// absent de FMT_GRID (Prodige, Déclinaison…) reçoit la fiche COMPLÈTE.
+function ficheSimpleDe(format){
+  const f = FMT_GRID.find(x => x.arg === format);
+  if (!f) return false;                 // absent de FMT_GRID → fiche complète (repli explicite, jamais un undefined qui passe)
+  return f.ficheSimple === true;
+}
 let sujets=[],sujetsArchives=[],idees=[],taches=[],compteurs={},clients=[],equipe=[],activeFmt=null,brandMode=null,curFilter={format:null,etat:null};
 let mapClientsParCode = new Map(); // code client → nom, reconstruite à chaque (re)chargement de `clients`
 let currentUser=null; // {id, nom, role}
@@ -642,8 +650,6 @@ function getPrefixe(p){
   return'';
 }
 
-// Ingestion des compteurs (PR 0 : fabrique UNIQUE, remplaçant 3 boucles identiques). Comportement inchangé :
-// toujours keyé par le TITRE composite de la base compteurs (le couple Format×Média, c'est la PR 1).
 // Clé compteur = COUPLE (format, média), JAMAIS un titre composite reconstruit. Média par défaut 'Réel Média'.
 const cleCompteur=(format,média)=>String(format||'')+'\u0000'+(média||'Réel Média');
 // Type d'un compteur = colonne STRUCTURÉE « Type » (MAG, Desk, Face Cam, Interne, Carousel…). Lu défensivement
@@ -1157,7 +1163,7 @@ function openDetail(id, forcePadOpen=false){
   document.getElementById('d-title').innerHTML=`<textarea id="d-titre-input" rows="1" style="background:transparent;border:none;border-bottom:1px solid var(--border);color:var(--text);font-size:16px;font-weight:600;font-family:var(--font);letter-spacing:-0.02em;width:100%;padding:2px 0;resize:none;overflow:hidden;line-height:1.3" oninput="this.style.height='auto';this.style.height=this.scrollHeight+'px'" onblur="upd('${s.id}','Titre','titre',this.value.trim())" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();this.blur()}">${escapeHtml(s.titre)}</textarea>`;
   document.getElementById('d-meta').textContent=`Chef : ${s.chef||'—'} · Journaliste : ${s.journaliste||'—'}${s.diffusion?' · Diffusion : '+fmtDate(s.diffusion):''}`;
   const hasTour=NEEDS_TOUR.includes(s.format)||(s.format==='Desk'&&s.sousFormat==='Prodige');
-  const isInterne = s.format === 'Interne';
+  const ficheSimple = ficheSimpleDe(s.format);   // fiche légère (Interne, Carousel) — capacité, pas identité
   // Déterminer quel step est actif selon le statut
   const statusMap = {
     'Brief / Idée': 'brief',
@@ -1360,7 +1366,7 @@ function openDetail(id, forcePadOpen=false){
         <button type="button" class="fmt-opt ${s.lieuTour==='Extérieur'?'sel':''}" style="flex:1" onclick="setLieuTour('${id}','Extérieur')">🌳 Extérieur</button>
       </div>
     </div>`,activeStep==='tournage');}
-  if(!isInterne) {
+  if(!ficheSimple) {
   html+=step('Post-prod · Stockage',s.stockage?`p-blue ${s.stockage}`:'p-gray Non défini',
     `<div class="fg">
       <div class="field"><div class="field-label">Stockage</div>
@@ -1506,10 +1512,10 @@ function openDetail(id, forcePadOpen=false){
       `}</div>
     </div>`;
   }
-  } // end !isInterne
+  } // end !ficheSimple
 
   // Statut + Livrables pour Interne
-  if(isInterne) {
+  if(ficheSimple) {
     html+=`<div class="step">
       <div class="step-hdr" style="cursor:default">
         <span class="step-ttl">📌 Statut</span>

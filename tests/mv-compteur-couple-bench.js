@@ -85,7 +85,13 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
       // « MAG – » → couple (MAG,MV) absent → soit ça LÈVE (garde), soit mauvaise clé. On exige : aucune levée + résolu.
       const rowsDeco = []; for (const x of args) { rowsDeco.push(mkRow(x, 'Réel Média')); rowsDeco.push(mkRow(x, 'Maman Vogue', x === 'MAG' ? 'MAG – Maman Vogue' : null)); }
       let typeLeve = false, typeResolu = false; try { const c = ingestCompteurs(rowsDeco); typeResolu = !!c[cleCompteur('MAG', 'Maman Vogue')]; } catch (e) { typeLeve = true; }
-      return { completeOk, aLevé, msg, videLeve, typeLeve, typeResolu };
+      // Type VIDE sur une ligne, MAIS titre « MAG » conventionnel présent → DOIT lever. Verrou anti repli-titre :
+      // Type-seul → format='' → couple MAG/Réel manquant → lève ; un repli sur le titre → format='MAG' → résout → ne lèverait pas.
+      const avecTypeVide = []; for (const x of args) { avecTypeVide.push(mkRow(x, 'Réel Média')); avecTypeVide.push(mkRow(x, 'Maman Vogue')); }
+      const cible = avecTypeVide.find(p => p.properties.Type.select.name === 'MAG' && p.properties['Média'].select.name === 'Réel Média');
+      cible.properties.Type = { select: null }; cible.properties.Format = { title: [{ plain_text: 'MAG' }] };
+      let videTypeLeve = false; try { ingestCompteurs(avecTypeVide); } catch (e) { videTypeLeve = true; }
+      return { completeOk, aLevé, msg, videLeve, typeLeve, typeResolu, videTypeLeve };
     });
     ok('jeu complet (FMT_GRID × 2 médias, par Type) → aucune erreur', b.completeOk === true);
     ok('⛔ MORDANT B : couple Interne/Maman Vogue manquant → LÈVE au chargement, message nommé [' + b.msg + ']', b.aLevé === true && /Interne\/Maman Vogue/.test(b.msg));
@@ -93,6 +99,7 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
 
     console.log('\n\x1b[1mC. TYPE structuré — le titre est décoratif, jamais découpé\x1b[0m');
     ok('⛔ MORDANT TYPE : titre MV non conventionnel (« MAG – Maman Vogue ») → (MAG,MV) résolu par Type, sans lever', b.typeLeve === false && b.typeResolu === true);
+    ok('⛔ Type VIDE sur une ligne (titre « MAG » présent) → LÈVE quand même (verrou anti repli-titre)', b.videTypeLeve === true);
 
     console.log('\n' + (fails ? '\x1b[31m' + fails + ' FAIL' : '\x1b[32mTOUT VERT') + '\x1b[0m');
   } catch (e) {
