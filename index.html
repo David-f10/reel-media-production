@@ -646,14 +646,24 @@ function getPrefixe(p){
 // toujours keyé par le TITRE composite de la base compteurs (le couple Format×Média, c'est la PR 1).
 // Clé compteur = COUPLE (format, média), JAMAIS un titre composite reconstruit. Média par défaut 'Réel Média'.
 const cleCompteur=(format,média)=>String(format||'')+'\u0000'+(média||'Réel Média');
+// Type d'un compteur = colonne STRUCTURÉE « Type » (MAG, Desk, Face Cam, Interne, Carousel…). Lu défensivement
+// (select / rich_text / title). ⛔ On ne DÉCOUPE JAMAIS le titre pour en tirer le format : le titre est décoratif,
+// un renommage cosmétique (« MAG – Maman Vogue ») ne doit rien casser. Le format vient de Type, le média de Média.
+function typeCompteur(p){
+  const prop=p['Type'];
+  if(!prop) return '';
+  if(prop.select) return prop.select.name||'';
+  if(prop.rich_text&&prop.rich_text.length) return prop.rich_text[0].plain_text||'';
+  if(prop.title&&prop.title.length) return prop.title[0].plain_text||'';
+  if(typeof prop==='string') return prop;
+  return '';
+}
 function ingestCompteurs(results){
   const c={};
   (results||[]).forEach(p=>{
     const pr=p.properties;
-    const titre=pr.Format?.title?.[0]?.plain_text||'';
     const média=pr['Média']?.select?.name||'Réel Média';               // colonne Média (structurée), défaut Réel
-    // Format de base : ligne MV « X Maman Vogue » → X ; Réel → le titre tel quel. Dérivation UNE SEULE FOIS, ici.
-    const format=(média==='Maman Vogue')?titre.replace(/\s+Maman Vogue$/i,'').trim():titre;
+    const format=typeCompteur(pr);                                     // colonne Type (structurée) — JAMAIS le titre (décoratif)
     const prefixe=getPrefixe(pr);
     const dernierNumero=pr['Dernier numéro']?.number??0;
     c[cleCompteur(format,média)]={id:p.id,prefixe,dernierNumero,média,format,prochainCode:`${prefixe}${dernierNumero+1}`};
@@ -665,7 +675,7 @@ function ingestCompteurs(results){
   if(Object.keys(c).length){
     const manquants=[];
     for(const f of FMT_GRID.map(x=>x.arg)) for(const m of ['Réel Média','Maman Vogue']) if(!c[cleCompteur(f,m)]) manquants.push(f+'/'+m);
-    if(manquants.length) throw new Error('Compteurs : couple(s) sans ligne — '+manquants.join(', '));
+    if(manquants.length) throw new Error('Compteurs : couple(s) sans ligne — '+manquants.join(', ')+' (colonne Type manquante ou incohérente ?)');
   }
   return c;
 }

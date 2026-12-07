@@ -9,6 +9,9 @@
 //      média-aveugle, le prochain code MV sauterait au-dessus du max Réel → l'assertion A casse.
 //   B. FAIL-LOUD — un couple (format, média) sans ligne → ingestCompteurs LÈVE une erreur nommée AU CHARGEMENT,
 //      jamais un comptage muet. Si on retire la garde, l'assertion B casse.
+//   C. TYPE structuré — le format vient de la colonne Type, PAS du titre. Une ligne MV au titre non conventionnel
+//      (« MAG – Maman Vogue », tiret cadratin) résout quand même vers (MAG, Maman Vogue). Si on revient au découpage
+//      du titre, l'assertion C casse. Le banc ne partage plus la convention de titre avec le code (sinon : aveugle).
 // + parsePage : Média absent → 'Réel Média' (les 668 existants, vides, restent Réel).
 
 const { chromium } = require('playwright');
@@ -68,19 +71,28 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
     console.log('\n\x1b[1mB. FAIL-LOUD — couple sans ligne → erreur NOMMÉE au chargement\x1b[0m');
     const b = await page.evaluate(() => {
       const args = FMT_GRID.map(x => x.arg);
-      const mkRow = (titre, m) => ({ properties: { Format: { title: [{ plain_text: titre }] }, 'Média': { select: { name: m } }, 'Préfixe': { rich_text: [{ plain_text: 'X' }] }, 'Dernier numéro': { number: 0 } } });
-      const complet = []; for (const x of args) { complet.push(mkRow(x, 'Réel Média')); complet.push(mkRow(x + ' Maman Vogue', 'Maman Vogue')); }
+      // ⛔ Le banc ne PARTAGE PLUS la convention de titre avec le code : le titre est DÉCORATIF, le format vient de Type.
+      const mkRow = (type, m, titre) => ({ properties: { Type: { select: { name: type } }, Format: { title: [{ plain_text: titre || ('décor ' + type + '/' + m) }] }, 'Média': { select: { name: m } }, 'Préfixe': { rich_text: [{ plain_text: 'P' }] }, 'Dernier numéro': { number: 0 } } });
+      const complet = []; for (const x of args) { complet.push(mkRow(x, 'Réel Média')); complet.push(mkRow(x, 'Maman Vogue')); }
       let completeOk = false; try { ingestCompteurs(complet); completeOk = true; } catch (e) { completeOk = false; }
-      // on retire la ligne MV « Interne » → couple IMV (Interne / Maman Vogue) manquant
-      const sansIMV = complet.filter(p => !(p.properties['Média'].select.name === 'Maman Vogue' && /^Interne\b/.test(p.properties.Format.title[0].plain_text)));
+      // on retire la ligne MV de TYPE 'Interne' → couple IMV (Interne / Maman Vogue) manquant
+      const sansIMV = complet.filter(p => !(p.properties['Média'].select.name === 'Maman Vogue' && p.properties.Type.select.name === 'Interne'));
       let msg = '', aLevé = false; try { ingestCompteurs(sansIMV); } catch (e) { aLevé = true; msg = e.message; }
       // un lot VIDE ne doit PAS lever (chargement initial / stub de test)
       let videLeve = false; try { ingestCompteurs([]); } catch (e) { videLeve = true; }
-      return { completeOk, aLevé, msg, videLeve };
+      // MORDANT TYPE : une ligne MV au TITRE non conventionnel (tiret cadratin) + Type='MAG' + Média='Maman Vogue'
+      // doit résoudre vers (MAG, Maman Vogue). Si on revient au découpage du titre, « MAG – Maman Vogue » donne
+      // « MAG – » → couple (MAG,MV) absent → soit ça LÈVE (garde), soit mauvaise clé. On exige : aucune levée + résolu.
+      const rowsDeco = []; for (const x of args) { rowsDeco.push(mkRow(x, 'Réel Média')); rowsDeco.push(mkRow(x, 'Maman Vogue', x === 'MAG' ? 'MAG – Maman Vogue' : null)); }
+      let typeLeve = false, typeResolu = false; try { const c = ingestCompteurs(rowsDeco); typeResolu = !!c[cleCompteur('MAG', 'Maman Vogue')]; } catch (e) { typeLeve = true; }
+      return { completeOk, aLevé, msg, videLeve, typeLeve, typeResolu };
     });
-    ok('jeu complet (FMT_GRID × 2 médias) → aucune erreur', b.completeOk === true);
+    ok('jeu complet (FMT_GRID × 2 médias, par Type) → aucune erreur', b.completeOk === true);
     ok('⛔ MORDANT B : couple Interne/Maman Vogue manquant → LÈVE au chargement, message nommé [' + b.msg + ']', b.aLevé === true && /Interne\/Maman Vogue/.test(b.msg));
     ok('lot vide → ne lève PAS (skip : chargement initial / stub)', b.videLeve === false);
+
+    console.log('\n\x1b[1mC. TYPE structuré — le titre est décoratif, jamais découpé\x1b[0m');
+    ok('⛔ MORDANT TYPE : titre MV non conventionnel (« MAG – Maman Vogue ») → (MAG,MV) résolu par Type, sans lever', b.typeLeve === false && b.typeResolu === true);
 
     console.log('\n' + (fails ? '\x1b[31m' + fails + ' FAIL' : '\x1b[32mTOUT VERT') + '\x1b[0m');
   } catch (e) {
