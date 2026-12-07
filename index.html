@@ -644,15 +644,39 @@ function getPrefixe(p){
 
 // Ingestion des compteurs (PR 0 : fabrique UNIQUE, remplaçant 3 boucles identiques). Comportement inchangé :
 // toujours keyé par le TITRE composite de la base compteurs (le couple Format×Média, c'est la PR 1).
+// Clé compteur = COUPLE (format, média), JAMAIS un titre composite reconstruit. Média par défaut 'Réel Média'.
+const cleCompteur=(format,média)=>String(format||'')+'\u0000'+(média||'Réel Média');
+// Type d'un compteur = colonne STRUCTURÉE « Type » (MAG, Desk, Face Cam, Interne, Carousel…). Lu défensivement
+// (select / rich_text / title). ⛔ On ne DÉCOUPE JAMAIS le titre pour en tirer le format : le titre est décoratif,
+// un renommage cosmétique (« MAG – Maman Vogue ») ne doit rien casser. Le format vient de Type, le média de Média.
+function typeCompteur(p){
+  const prop=p['Type'];
+  if(!prop) return '';
+  if(prop.select) return prop.select.name||'';
+  if(prop.rich_text&&prop.rich_text.length) return prop.rich_text[0].plain_text||'';
+  if(prop.title&&prop.title.length) return prop.title[0].plain_text||'';
+  if(typeof prop==='string') return prop;
+  return '';
+}
 function ingestCompteurs(results){
   const c={};
   (results||[]).forEach(p=>{
     const pr=p.properties;
-    const fmt=pr.Format?.title?.[0]?.plain_text||'';
+    const média=pr['Média']?.select?.name||'Réel Média';               // colonne Média (structurée), défaut Réel
+    const format=typeCompteur(pr);                                     // colonne Type (structurée) — JAMAIS le titre (décoratif)
     const prefixe=getPrefixe(pr);
     const dernierNumero=pr['Dernier numéro']?.number??0;
-    c[fmt]={id:p.id,prefixe,dernierNumero,prochainCode:`${prefixe}${dernierNumero+1}`};
+    c[cleCompteur(format,média)]={id:p.id,prefixe,dernierNumero,média,format,prochainCode:`${prefixe}${dernierNumero+1}`};
   });
+  // ⛔ Garde fail-loud : si des compteurs ont été ingérés, chaque couple CRÉABLE (dérivé de FMT_GRID × les deux médias)
+  // doit résoudre vers EXACTEMENT une ligne. Un couple manquant (ex. IMV absent) → ERREUR NOMMÉE AU CHARGEMENT, jamais
+  // un comptage muet sur le mauvais compteur. (Skip si 0 ligne : chargement initial / stub de test vide.) L'ensemble
+  // attendu grandit tout seul quand un format rejoint FMT_GRID (Carousel en PR 2).
+  if(Object.keys(c).length){
+    const manquants=[];
+    for(const f of FMT_GRID.map(x=>x.arg)) for(const m of ['Réel Média','Maman Vogue']) if(!c[cleCompteur(f,m)]) manquants.push(f+'/'+m);
+    if(manquants.length) throw new Error('Compteurs : couple(s) sans ligne — '+manquants.join(', ')+' (colonne Type manquante ou incohérente ?)');
+  }
   return c;
 }
 
@@ -852,6 +876,7 @@ function parsePage(p){
     titre:pr.Titre?.title?.[0]?.plain_text||'Sans titre',
     statut:pr.Statut?.select?.name||'',
     format:pr.Format?.select?.name||'',
+    média:pr['Média']?.select?.name||'Réel Média',   // absence = Réel Média (les 668 existants, vides, restent Réel)
     chef:pr['Chef responsable']?.select?.name||'',
     journaliste:pr.Journaliste?.select?.name||'',
     plateforme:pr.Plateforme?.select?.name||'',
@@ -3320,6 +3345,7 @@ async function creerDeclinaison(parentId, formatDecli='Desk'){
   _creerDecliEnCours=true;
   const parent = sujets.find(s => s.id === parentId);
   if(!parent) { _creerDecliEnCours=false; return; }
+  const média = parent.média || 'Réel Média';   // la décli suit le média du parent (Réel aujourd'hui ; MV via PR 3)
   // Compter les déclinaisons existantes depuis Notion
   let numDecli = 1;
   try {
@@ -3341,12 +3367,12 @@ async function creerDeclinaison(parentId, formatDecli='Desk'){
       const pr = compData.results[0].properties;
       const prefixe = getPrefixe(pr);
       const dernierNum = pr['Dernier numéro']?.number ?? 0;
-      compteurs[formatDecli] = {id:compData.results[0].id, prefixe, dernierNumero:dernierNum, prochainCode:`${prefixe}${dernierNum+1}`};
+      compteurs[cleCompteur(formatDecli, média)] = {id:compData.results[0].id, prefixe, dernierNumero:dernierNum, média, format:formatDecli, prochainCode:`${prefixe}${dernierNum+1}`};
     }
   } catch(e) { console.warn('Erreur reload compteur '+formatDecli+':', e); }
-  const c = compteurs[formatDecli];
+  const c = compteurs[cleCompteur(formatDecli, média)];
   if(!c) { toast('Compteur '+formatDecli+' introuvable','err'); _creerDecliEnCours=false; return; }
-  const num = prochainNumero(formatDecli);
+  const num = prochainNumero(formatDecli, média);
   const codeVal = `${c.prefixe}${num}`;
   const titreDecli = `${parent.titre} · Décli ${String(numDecli).padStart(2,'0')}`;
   try {
@@ -7296,8 +7322,8 @@ function selFmt(fmt,el){
     document.getElementById('brand-decli-preview').style.display='none';
   }else{
     brandPanel.style.display='none';
-    const c=compteurs[fmt];
-    if(c){document.getElementById('code-prev-val').textContent=`${c.prefixe}${prochainNumero(fmt)}`;prev.style.display='block';}
+    const c=compteurs[cleCompteur(fmt,'Réel Média')];   // PR 3 : le média choisi remplacera 'Réel Média'
+    if(c){document.getElementById('code-prev-val').textContent=`${c.prefixe}${prochainNumero(fmt,'Réel Média')}`;prev.style.display='block';}
     else prev.style.display='none';
   }
 }
@@ -7400,13 +7426,15 @@ function setBrandMode(mode){
 // Prochain numéro Brand = max des codes clients RÉELS, planchonné par le compteur, +1.
 // Parsing robuste : tout code sans chiffre est écarté (NaN). Le compteur sert de plancher
 // de secours (liste vide/indisponible) et garantit qu'on ne régresse jamais.
-function prochainNumeroBrand(listeClients){
+function prochainNumeroBrand(listeClients, média){
   let maxClients=0;
   (listeClients||[]).forEach(cl=>{
     const n=parseInt((String(cl.code||'').match(/\d+/)||[])[0],10);
     if(!isNaN(n) && n>maxClients) maxClients=n;
   });
-  const plancher=compteurs['Brand']?.dernierNumero||0;
+  // PR 1 : plancher adapté à la CLÉ-COUPLE, point. La logique Brand média-aware (liste clients filtrée, préfixe BMV)
+  // reste en PR 3 — ici `clients` n'est pas filtré et MV n'est pas créable, donc Brand Réel se comporte comme avant.
+  const plancher=compteurs[cleCompteur('Brand', média)]?.dernierNumero||0;
   return Math.max(maxClients, plancher)+1;
 }
 
@@ -7417,19 +7445,22 @@ function prochainNumeroBrand(listeClients){
 // requête. Brand garde sa logique par CLIENT (prochainNumeroBrand). Limite assumée : les sujets ARCHIVÉS ne
 // sont pas en mémoire → couverts par le plancher compteur ; les dérives réelles sont des créations récentes,
 // donc actives et vues ici.
-function maxCodeReel(format){
+function maxCodeReel(format, média){
+  média=média||'Réel Média';
   let mx=0;
   for(const s of sujets){
-    if(s.format!==format) continue;
+    // ⛔ filtre sur le MÉDIA aussi : sans ça, un MMV12 polluerait le max des M (Réel). C'est CE filtre qui cloisonne.
+    if(s.format!==format || (s.média||'Réel Média')!==média) continue;
     const n=parseInt((String(s.code||'').match(/\d+/)||[])[0],10);
     if(!isNaN(n) && n>mx) mx=n;
   }
   return mx;
 }
-function prochainNumero(format){
-  if(format==='Brand') return prochainNumeroBrand(clients);
-  const plancher=compteurs[format]?.dernierNumero||0;
-  return Math.max(plancher, maxCodeReel(format))+1;
+function prochainNumero(format, média){
+  média=média||'Réel Média';
+  if(format==='Brand') return prochainNumeroBrand(clients, média);
+  const plancher=compteurs[cleCompteur(format, média)]?.dernierNumero||0;
+  return Math.max(plancher, maxCodeReel(format, média))+1;
 }
 
 function updateBrandCode(){
@@ -7543,7 +7574,7 @@ async function createSujet(){
     if(!brandMode){toast('Choisissez nouveau client ou déclinaison','err');return;}
     const formatLivraison=document.getElementById('brand-format-livraison').value;
     if(!formatLivraison){toast('Choisissez un format de livraison','err');return;} // _createEnCours réinitialisé par le finally
-    const c=compteurs['Brand'];
+    const c=compteurs[cleCompteur('Brand','Réel Média')];   // PR 3 : Brand MV (BMV) — ici Réel uniquement
     // Contact Brand par défaut (flag DB_EQUIPE, jamais de nom en dur ; '' si aucun coché → carte sans contact).
     // Règle 2e contact : si le créateur a le rôle Brand et n'est PAS le principal, il devient le 2e contact.
     const contactPrincipal = contactBrandParDefaut();
@@ -7617,9 +7648,9 @@ async function createSujet(){
       }});
     }
   }else{
-    const c=compteurs[activeFmt];
+    const c=compteurs[cleCompteur(activeFmt,'Réel Média')];   // PR 3 : le média choisi remplacera 'Réel Média'
     if(!c){toast('Compteur introuvable pour ce format','err');return;}
-    const num=prochainNumero(activeFmt);
+    const num=prochainNumero(activeFmt,'Réel Média');
     codeVal=`${c.prefixe}${num}`;
     const platAuto = activeFmt==='YouTube' ? 'YouTube' : 'Instagram';
     const props={'Titre':{title:[{text:{content:titre}}]},'Format':{select:{name:activeFmt}},'Chef responsable':{select:{name:chef}},'Journaliste':{select:{name:journ}},'Statut':{select:{name:'Brief / Idée'}},'Code':{rich_text:[{text:{content:codeVal}}]},'Plateforme':{select:{name:platAuto}}};
@@ -8685,9 +8716,9 @@ async function demarrerIdee(id) {
   if(!idee) return;
   if(!idee.format) { toast('Choisissez un format avant de démarrer','err'); return; }
   // Créer le sujet dans Production
-  const c = compteurs[idee.format];
+  const c = compteurs[cleCompteur(idee.format,'Réel Média')];   // PR 3 : le média de l'idée remplacera 'Réel Média'
   if(!c) { toast('Compteur introuvable pour ce format','err'); return; }
-  const num = prochainNumero(idee.format);
+  const num = prochainNumero(idee.format,'Réel Média');
   const codeVal = `${c.prefixe}${num}`;
   const platAuto = idee.format==='YouTube' ? 'YouTube' : 'Instagram';
   try {
