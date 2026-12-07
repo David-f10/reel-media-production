@@ -31,9 +31,10 @@ function colA1(i) { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s =
 const prefixeDe = (code) => { const m = /^([A-Za-z]*\d+)([A-Za-z]*)$/.exec(String(code || '')); return m ? { prefixe: m[1], lettre: (m[2] || '').toUpperCase() } : { prefixe: '', lettre: '' }; };
 // Normalisation des codes des DEUX côtés (HAVANA et feuille) : espaces parasites + casse. « f201 » == « F201 », «  F202 » == « F202 ».
 const norm = (c) => String(c == null ? '' : c).trim().toUpperCase();
-// ⛔ Onglets masqués reconstruits (« Data Content/Brand/Mapping ») : JAMAIS écrits. Ils ne sont pas dans CALAGE_ONGLETS,
-// mais garde défensive au cas où un onglet cible y ressemblerait — on ne touche jamais une feuille « Data … ».
-const estOngletMasque = (o) => /^\s*data\b/i.test(String(o || ''));
+// ⛔ Onglets masqués reconstruits (« 🔒 Data Content/Brand/Mapping ») : JAMAIS écrits. Ils ne sont pas dans CALAGE_ONGLETS,
+// mais garde défensive. Détection par le MOT « Data », QUEL QUE SOIT ce qui précède (emoji « 🔒 », espace) : \b marque la
+// frontière entre le préfixe et le « D ». Ancrer au début (/^\s*data/) ratait les vrais noms (ils commencent par 🔒, pas \s).
+const estOngletMasque = (o) => /\bdata\b/i.test(String(o || ''));
 
 // ─── Notion (lecture, patron fetch direct) ───
 async function notionQuery(dbId, token) {
@@ -136,7 +137,8 @@ async function construirePlan(token) {
       }
     }
   }
-  const ongletDe = (format) => (ONGLETS[format] && ONGLETS[format].onglet) || '';
+  // ongletDe renvoie { onglet, type } : planifier détecte Brand par le TYPE, jamais par le nom (emoji « ✏️ Brand »).
+  const ongletDe = (format) => ONGLETS[format] ? { onglet: ONGLETS[format].onglet, type: ONGLETS[format].type } : { onglet: '', type: '' };
   const plan = planifier({ sujets, statutMap, equipe, prerempli, codesTousOnglets, brandFeuille, registre, aliasMap, ongletDe });
   return { plan, grilleDe, ENTETES, SHEET_ID };
 }
