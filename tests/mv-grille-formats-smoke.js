@@ -4,7 +4,7 @@
 // résultat. Sert le VRAI index.html et lit le DOM réel (jamais le source).
 //
 // Ce qu'il verrouille (cf. exigences de David) :
-//   1. les SIX libellés de la grille, dans l'ORDRE exact : MAG · Brand · Face Cam · Desk · YouTube · Interne
+//   1. les SEPT libellés de la grille, dans l'ORDRE exact : MAG · Brand · Face Cam · Desk · YouTube · Carousel · Interne
 //   2. le chevron ▾ sur Face Cam ET Desk, et sur EUX SEULS
 //   3. l'icône ⚙️ sur Interne (et sur elle seule)
 //   4. le LIBELLÉ VISIBLE de chaque .fmt-opt (sans ▾, sans ⚙️, trimé) == l'argument selFmt du MÊME bouton
@@ -32,10 +32,10 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // Ordres figés (l'état d'aujourd'hui). Le banc échoue si le DOM s'en écarte.
-const GRILLE = ['MAG', 'Brand', 'Face Cam', 'Desk', 'YouTube', 'Interne'];
-const SELECT = ['MAG', 'Desk', 'Face Cam', 'Brand', 'YouTube', 'Interne'];
-const CHEVRON = ['Face Cam', 'Desk'];   // ▾ sur eux seuls
-const ICONE = ['Interne'];              // ⚙️ sur lui seul
+const GRILLE = ['MAG', 'Brand', 'Face Cam', 'Desk', 'YouTube', 'Carousel', 'Interne'];   // PR 2 : Carousel avant-dernier
+const SELECT = ['MAG', 'Desk', 'Face Cam', 'Brand', 'YouTube', 'Carousel', 'Interne'];   // PR 2 : Carousel avant-dernier
+const CHEVRON = ['Face Cam', 'Desk'];   // ▾ sur eux seuls (Carousel : aucun)
+const ICONE = ['Interne'];              // ⚙️ sur lui seul (Carousel : aucune)
 
 (async () => {
   const browser = await chromium.launch();
@@ -55,13 +55,13 @@ const ICONE = ['Interne'];              // ⚙️ sur lui seul
       icone: el.textContent.includes('⚙️')
     })));
 
-    ok('1. six formats, dans l\'ordre MAG·Brand·Face Cam·Desk·YouTube·Interne [' + grille.map(g => g.arg).join('·') + ']', eq(grille.map(g => g.arg), GRILLE));
+    ok('1. sept formats, dans l\'ordre MAG·Brand·Face Cam·Desk·YouTube·Carousel·Interne [' + grille.map(g => g.arg).join('·') + ']', eq(grille.map(g => g.arg), GRILLE));
     // ⛔ LE point critique : le LIBELLÉ VISIBLE de chaque bouton DOIT égaler son argument selFmt. Sans ça, un bouton
     // « Brand » peut appeler selFmt('MAG') → le journaliste crée un MAG en croyant faire un Brand : code M au lieu de B,
     // la SEULE chose irréversible du lot. On compare le libellé normalisé à l'argument du MÊME bouton.
     const desaccord = grille.filter(g => g.label !== g.arg).map(g => '«' + g.label + '»→selFmt(' + g.arg + ')');
     ok('4. libellé visible === argument selFmt, bouton par bouton' + (desaccord.length ? ' [' + desaccord.join(', ') + ']' : ''),
-      grille.length === 6 && grille.every(g => g.arg !== null && g.label === g.arg));
+      grille.length === 7 && grille.every(g => g.arg !== null && g.label === g.arg));
     const avecChevron = grille.filter(g => g.chevron).map(g => g.arg);
     ok('2. chevron ▾ sur Face Cam ET Desk, et EUX SEULS [' + avecChevron.join('·') + ']', eq(avecChevron, CHEVRON));
     const avecIcone = grille.filter(g => g.icone).map(g => g.arg);
@@ -76,7 +76,7 @@ const ICONE = ['Interne'];              // ⚙️ sur lui seul
       const modal = document.getElementById('ov-nouvelle-idee'); if (modal) modal.remove();
       return opts;
     });
-    ok('5a. select « Nouvelle idée » : MAG·Desk·Face Cam·Brand·YouTube·Interne [' + selA.join('·') + ']', eq(selA, SELECT));
+    ok('5a. select « Nouvelle idée » : MAG·Desk·Face Cam·Brand·YouTube·Carousel·Interne [' + selA.join('·') + ']', eq(selA, SELECT));
 
     // Select B : ouvrirIdee() sur une idée stubée → select de la modale détail.
     const selB = await page.evaluate(() => {
@@ -110,7 +110,7 @@ const ICONE = ['Interne'];              // ⚙️ sur lui seul
     });
     ok('G. rendu qui lève → erreur NOMMÉE visible + ZÉRO .fmt-opt (jamais une grille vide muette)',
       !garde.skip && garde.opts === 0 && garde.nomme === true);
-    ok('G. après restauration, la vraie grille revient (6 formats)', !garde.skip && garde.restaure === 6);
+    ok('G. après restauration, la vraie grille revient (7 formats)', !garde.skip && garde.restaure === 7);
 
     console.log('\n' + (fails ? '\x1b[31m' + fails + ' FAIL' : '\x1b[32mTOUT VERT') + '\x1b[0m');
   } catch (e) {
