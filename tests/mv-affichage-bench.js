@@ -22,10 +22,10 @@
 //   #5 (préservation) carte Réel inchangée. Rouge sur main : #1, #3, #4.
 //
 // PR 10b — reste de l'écart visuel (présentation pure) :
-//   #1 barre rend le bloc MV teinté (fond + bordure or), section Réel sans bloc ; #2 pastille de filtre actif nomme
-//   média+format, en LECTURE SEULE (<span>, ni onclick/cursor/tabindex ; l'action « relâcher » reste sb-tout) ;
+//   #1 barre rend le bloc MV teinté (fond + bordure or), section Réel sans bloc ;
 //   #3 carte MV → pastille format + avatar verts, carte Réel non ; #4 média+format MV sans carte → message MV +
 //   accent or (idiome .empty, accent MV uniquement) ; #5 (préservation) carte Réel + vide Réel inchangés.
+//   (#2, la pastille de filtre actif, a été RETIRÉE en PR 11 — elle répétait la barre à deux sections.)
 //   Rouge sur main : #1, #2, #3, #4. codeAvecMedia NON touchée → G5 et ses gardes restent verts.
 
 const { chromium } = require('playwright');
@@ -202,13 +202,6 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
       sujets = [{ id: 'r1', format: 'Face Cam', média: 'Réel Média', code: 'F701' }];
       renderSidebarCats(); const sbReel = document.getElementById('sb-cats').innerHTML;
 
-      // #2 — pastille de filtre actif (lecture seule)
-      if (!document.getElementById('filtre-actif')) { const s = document.createElement('span'); s.id = 'filtre-actif'; document.body.appendChild(s); }
-      sujets = [{ id: 'd1', format: 'Desk', média: 'Maman Vogue', code: 'DMV1', statut: 'Montage' }];
-      curFilter = { format: 'Desk', media: 'Maman Vogue', etat: null };
-      if (typeof renderFiltreActif === 'function') renderFiltreActif(); // absente sur main → pastille vide → #2 rouge proprement, sans throw
-      const pill = document.getElementById('filtre-actif');
-
       // #3 — carte MV : pastille format verte + avatar vert ; carte Réel : non
       const base = { titre: 't', statut: 'Montage', priorite: '', journaliste: 'Alex', sousFormat: '', abandonne: false, retoursOuverts: 0, lien1: '' };
       const cmv = cardHTML(Object.assign({ id: 'm', code: 'FMV1', format: 'Face Cam', média: 'Maman Vogue' }, base));
@@ -227,8 +220,6 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
       return {
         sbBlocMV: /background:rgba\(22,64,61,0\.45\)/.test(sbMV) && /rgba\(206,160,60,0\.18\)/.test(sbMV),
         sbBlocReelAbsent: !/background:rgba\(22,64,61,0\.45\)/.test(sbReel),
-        pillNomme: /Maman Vogue/.test(pill.textContent) && /Desk/.test(pill.textContent),
-        pillLectureSeule: pill.tagName === 'SPAN' && !pill.hasAttribute('tabindex') && !/onclick/i.test(pill.outerHTML) && !/cursor\s*:\s*pointer/i.test(pill.getAttribute('style') || ''),
         cmvFmt: fmtBloc.test(cmv), cmvAv: avMV.test(cmv),
         creelFmt: !fmtBloc.test(creel), creelAv: !avMV.test(creel),
         videMVmsg: /Les cartes Réel Média ne s'affichent pas ici/.test(videMV) && accentOr.test(videMV),
@@ -237,8 +228,6 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
     });
     ok('⛔ PR10b #1 : barre rend le bloc MV (fond rgba(22,64,61,0.45) + bordure or)', p10b.sbBlocMV === true);
     ok('PR10b #1 : section Réel SANS le bloc teinté', p10b.sbBlocReelAbsent === true);
-    ok('⛔ PR10b #2 : la pastille nomme le média ET le format courants', p10b.pillNomme === true);
-    ok('PR10b #2 : pastille = <span> lecture seule (ni onclick, ni cursor, ni tabindex)', p10b.pillLectureSeule === true);
     ok('⛔ PR10b #3 : carte MV → pastille format verte ET avatar vert', p10b.cmvFmt === true && p10b.cmvAv === true);
     ok('PR10b #5 : carte Réel → ni pastille ni avatar verts (inchangée)', p10b.creelFmt === true && p10b.creelAv === true);
     ok('⛔ PR10b #4 : média+format MV sans carte → message MV + accent or', p10b.videMVmsg === true);
