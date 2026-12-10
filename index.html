@@ -256,6 +256,13 @@
       <button class="modal-close" onclick="closeOv('ov-new')">×</button>
     </div>
     <div style="padding:20px;display:flex;flex-direction:column;gap:12px">
+      <div class="field">
+        <div class="field-label">Média *</div>
+        <div style="display:flex;gap:8px">
+          <button type="button" id="media-btn-reel" onclick="selMedia('Réel Média')"></button>
+          <button type="button" id="media-btn-mv" onclick="selMedia('Maman Vogue')"></button>
+        </div>
+      </div>
       <div class="field"><div class="field-label">Titre *</div><input type="text" id="n-titre" placeholder="Ex: Reportage sur l'IA en rédaction"></div>
       <div class="field">
         <div class="field-label">Format *</div>
@@ -633,7 +640,7 @@ function ficheSimpleDe(format){
   if (!f) return false;                 // absent de FMT_GRID → fiche complète (repli explicite, jamais un undefined qui passe)
   return f.ficheSimple === true;
 }
-let sujets=[],sujetsArchives=[],idees=[],taches=[],compteurs={},clients=[],equipe=[],activeFmt=null,brandMode=null,curFilter={format:null,etat:null};
+let sujets=[],sujetsArchives=[],idees=[],taches=[],compteurs={},clients=[],equipe=[],activeFmt=null,activeMedia='Réel Média',brandMode=null,curFilter={format:null,etat:null};
 let mapClientsParCode = new Map(); // code client → nom, reconstruite à chaque (re)chargement de `clients`
 let currentUser=null; // {id, nom, role}
 // `_accesConfigure` : affordance d'INTERFACE du portail « Gérer l'équipe », PAS une frontière de sécurité
@@ -1121,6 +1128,7 @@ async function openNouveau(){
     rebuildMapClients();
   }catch(e){console.warn('Erreur reload compteurs/clients',e);}
   // Reset form
+  activeMedia='Réel Média'; styleMediaButtons();   // média présélectionné à l'ouverture
   document.getElementById('n-titre').value='';
   const isChef = currentUser && chefsNoms().includes(currentUser.nom);
   refreshChefsSelect(isChef ? currentUser.nom : ''); // NON-chef : AUCUNE présélection → le chef doit être choisi (la branche chef reste pré-sélectionnée sur lui-même)
@@ -7291,6 +7299,25 @@ async function updStatut(id,statut,btnEl){
   }
 }
 
+// Picker média (modale « Nouveau sujet »). Styling DA : Réel = neutre pastille #e63946 « par défaut » ;
+// Maman Vogue s'ALLUME quand choisi (fond #16403D, bordure #CEA03C). ⛔ #16403D ne sert que de SURFACE.
+function styleMediaButtons(){
+  const r=document.getElementById('media-btn-reel'), v=document.getElementById('media-btn-mv');
+  if(!r||!v) return;
+  const mv = activeMedia==='Maman Vogue';
+  const base='flex:1;display:flex;align-items:center;gap:8px;padding:10px;border-radius:8px;cursor:pointer;font-size:12px;text-align:left;';
+  r.style.cssText=base+'background:#111;border:1px solid rgba(255,255,255,0.12);color:#888';
+  r.innerHTML='<span style="width:9px;height:9px;border-radius:50%;background:#e63946;flex:none"></span><span>Réel Média <span style="font-size:10px;color:#555">par défaut</span></span>';
+  v.style.cssText=base+(mv?'background:#16403D;border:1.5px solid #CEA03C;color:#CEA03C':'background:#111;border:1px solid rgba(255,255,255,0.12);color:#888');
+  v.innerHTML='<span style="width:9px;height:9px;border-radius:50%;background:#CEA03C;flex:none"></span><span>Maman Vogue</span>';
+}
+function selMedia(m){
+  activeMedia = (m==='Maman Vogue') ? 'Maman Vogue' : 'Réel Média';
+  styleMediaButtons();
+  // Rafraîchir ce qui dépend du média SANS toucher le format choisi : on relance selFmt sur la cellule active.
+  const cell=document.querySelector('#ov-new .fmt-opt.sel');
+  if(activeFmt && cell) selFmt(activeFmt, cell);
+}
 function selFmt(fmt,el){
   activeFmt=fmt;brandMode=null;
   document.querySelectorAll('.fmt-opt').forEach(o=>o.classList.remove('sel'));
@@ -7325,15 +7352,16 @@ function selFmt(fmt,el){
     // Peupler le select clients
     const sel=document.getElementById('brand-client-select');
     sel.innerHTML='<option value="">Choisir un client...</option>';
-    clients.forEach(c=>{sel.innerHTML+=`<option value="${escapeHtml(c.id)}">${escapeHtml(c.code)} — ${escapeHtml(c.nom)}</option>`;});
+    // Une carte MV ne propose que des clients MV (et réciproquement). Média absent → Réel.
+    clients.filter(c=>(c.média||'Réel Média')===activeMedia).forEach(c=>{sel.innerHTML+=`<option value="${escapeHtml(c.id)}">${escapeHtml(c.code)} — ${escapeHtml(c.nom)}</option>`;});
     document.getElementById('brand-nouveau').style.display='none';
     document.getElementById('brand-decli').style.display='none';
     document.getElementById('brand-code-preview').style.display='none';
     document.getElementById('brand-decli-preview').style.display='none';
   }else{
     brandPanel.style.display='none';
-    const c=compteurs[cleCompteur(fmt,'Réel Média')];   // PR 3 : le média choisi remplacera 'Réel Média'
-    if(c){document.getElementById('code-prev-val').textContent=`${c.prefixe}${prochainNumero(fmt,'Réel Média')}`;prev.style.display='block';}
+    const c=compteurs[cleCompteur(fmt,activeMedia)];
+    if(c){document.getElementById('code-prev-val').textContent=`${c.prefixe}${prochainNumero(fmt,activeMedia)}`;prev.style.display='block';}
     else prev.style.display='none';
   }
 }
@@ -7476,7 +7504,7 @@ function prochainNumero(format, média){
 }
 
 function updateBrandCode(){
-  const média='Réel Média';   // PR 3b : le média choisi au picker remplacera cette constante
+  const média=activeMedia;   // aperçu « nouveau client » : le média choisi au picker
   const nextNum=prochainNumeroBrand(clients, média);
   const codeClient=`${compteurs[cleCompteur('Brand', média)]?.prefixe||'B'}${String(nextNum).padStart(2,'0')}`;
   document.getElementById('brand-code-val').textContent=codeClient;
@@ -7587,7 +7615,7 @@ async function createSujet(){
     if(!brandMode){toast('Choisissez nouveau client ou déclinaison','err');return;}
     const formatLivraison=document.getElementById('brand-format-livraison').value;
     if(!formatLivraison){toast('Choisissez un format de livraison','err');return;} // _createEnCours réinitialisé par le finally
-    const c=compteurs[cleCompteur('Brand','Réel Média')];   // PR 3 : Brand MV (BMV) — ici Réel uniquement
+    const c=compteurs[cleCompteur('Brand', activeMedia)];   // Brand du média choisi (B / BMV)
     // Contact Brand par défaut (flag DB_EQUIPE, jamais de nom en dur ; '' si aucun coché → carte sans contact).
     // Règle 2e contact : si le créateur a le rôle Brand et n'est PAS le principal, il devient le 2e contact.
     const contactPrincipal = contactBrandParDefaut();
@@ -7597,15 +7625,17 @@ async function createSujet(){
       let clientsFrais=clients;
       try{
         const cliData=await api(`/databases/${DB_CLIENTS_BRAND}/query`,'POST',{sorts:[{property:'Code',direction:'ascending'}]});
-        clientsFrais=cliData.results.map(p=>({code:p.properties.Code?.rich_text?.[0]?.plain_text||p.properties.Code?.text?.[0]?.plain_text||''}));
+        clientsFrais=cliData.results.map(p=>({code:p.properties.Code?.rich_text?.[0]?.plain_text||p.properties.Code?.text?.[0]?.plain_text||'', média:p.properties['Média']?.select?.name||'Réel Média'}));
       }catch(e){console.warn('Relecture clients au submit échouée, on retombe sur la liste en mémoire',e);}
-      let nv=prochainNumeroBrand(clientsFrais);
+      let nv=prochainNumeroBrand(clientsFrais, activeMedia);
+      const prefixeBrand=(c&&c.prefixe)||'B';   // BMV pour Maman Vogue, B pour Réel — tiré du compteur, jamais en dur
       const codesExistants=new Set(clientsFrais.map(cl=>String(cl.code||'').trim()));
-      while(codesExistants.has(`B${String(nv).padStart(2,'0')}`)){ console.log('Code Brand B'+String(nv).padStart(2,'0')+' déjà pris → bump'); nv++; }
-      const codeClient=`B${String(nv).padStart(2,'0')}`;
+      while(codesExistants.has(`${prefixeBrand}${String(nv).padStart(2,'0')}`)){ console.log('Code Brand '+prefixeBrand+String(nv).padStart(2,'0')+' déjà pris → bump'); nv++; }
+      const codeClient=`${prefixeBrand}${String(nv).padStart(2,'0')}`;
       codeVal=codeClient+'A';
       // Créer le sujet (premier projet du client)
       const props={'Titre':{title:[{text:{content:titre}}]},'Format':{select:{name:'Brand'}},'Sous-format':{select:{name:formatLivraison}},'Chef responsable':{select:{name:chef}},'Journaliste':{select:{name:journ}},'Statut':{select:{name:'Brief / Idée'}},'Code':{rich_text:[{text:{content:codeVal}}]},'Plateforme':{select:{name:'Instagram'}}};
+      props['Média']={select:{name:activeMedia}};
       if(brief)props['Notes chef']={rich_text:[{text:{content:brief}}]};
       if(date)props['Date tournage J1']={date:{start:date}};
       if(contactPrenom)props['Contact Prénom']={rich_text:[{text:{content:contactPrenom}}]};
@@ -7627,6 +7657,7 @@ async function createSujet(){
       await api('/pages','POST',{parent:{database_id:DB_CLIENTS_BRAND},properties:{
         'Client':{title:[{text:{content:nomClient}}]},
         'Code':{rich_text:[{text:{content:codeClient}}]},
+        'Média':{select:{name:activeMedia}},
         'Dernière lettre':{rich_text:[{text:{content:'A'}}]},
         'Prochaine déclinaison':{rich_text:[{text:{content:codeClient+'B'}}]},
         'Nb projets':{number:1}
@@ -7639,6 +7670,7 @@ async function createSujet(){
       const prochainLettre=nextLetter(client.derniereLettre);
       codeVal=`${client.code}${prochainLettre}`;
       const props={'Titre':{title:[{text:{content:titre}}]},'Format':{select:{name:'Brand'}},'Sous-format':{select:{name:formatLivraison}},'Chef responsable':{select:{name:chef}},'Journaliste':{select:{name:journ}},'Statut':{select:{name:'Brief / Idée'}},'Code':{rich_text:[{text:{content:codeVal}}]},'Plateforme':{select:{name:'Instagram'}}};
+      props['Média']={select:{name:activeMedia}};
       if(brief)props['Notes chef']={rich_text:[{text:{content:brief}}]};
       if(date)props['Date tournage J1']={date:{start:date}};
       if(contactPrenom)props['Contact Prénom']={rich_text:[{text:{content:contactPrenom}}]};
@@ -7661,12 +7693,13 @@ async function createSujet(){
       }});
     }
   }else{
-    const c=compteurs[cleCompteur(activeFmt,'Réel Média')];   // PR 3 : le média choisi remplacera 'Réel Média'
+    const c=compteurs[cleCompteur(activeFmt, activeMedia)];
     if(!c){toast('Compteur introuvable pour ce format','err');return;}
-    const num=prochainNumero(activeFmt,'Réel Média');
+    const num=prochainNumero(activeFmt, activeMedia);
     codeVal=`${c.prefixe}${num}`;
     const platAuto = activeFmt==='YouTube' ? 'YouTube' : 'Instagram';
     const props={'Titre':{title:[{text:{content:titre}}]},'Format':{select:{name:activeFmt}},'Chef responsable':{select:{name:chef}},'Journaliste':{select:{name:journ}},'Statut':{select:{name:'Brief / Idée'}},'Code':{rich_text:[{text:{content:codeVal}}]},'Plateforme':{select:{name:platAuto}}};
+    props['Média']={select:{name:activeMedia}};
     if(brief)props['Notes chef']={rich_text:[{text:{content:brief}}]};
     if(date)props['Date tournage J1']={date:{start:date}};
     if(contactPrenom)props['Contact Prénom']={rich_text:[{text:{content:contactPrenom}}]};
@@ -8728,8 +8761,11 @@ async function demarrerIdee(id) {
   const idee = idees.find(x=>x.id===id);
   if(!idee) return;
   if(!idee.format) { toast('Choisissez un format avant de démarrer','err'); return; }
-  // Créer le sujet dans Production
-  const c = compteurs[cleCompteur(idee.format,'Réel Média')];   // PR 3 : le média de l'idée remplacera 'Réel Média'
+  // Créer le sujet dans Production.
+  // ⛔ DÉLIBÉRÉ : le flux idée ne porte pas de média (base 💡 Idées : 3 lignes, 0 démarrée au 10/12). Démarrer une
+  // idée crée donc TOUJOURS un sujet Réel Média. Un sujet MV passe par « Nouveau sujet » et son picker. Si le flux
+  // idée reprend du service, il faudra un média sur l'idée AVANT de s'en servir pour MV.
+  const c = compteurs[cleCompteur(idee.format,'Réel Média')];
   if(!c) { toast('Compteur introuvable pour ce format','err'); return; }
   const num = prochainNumero(idee.format,'Réel Média');
   const codeVal = `${c.prefixe}${num}`;

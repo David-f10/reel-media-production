@@ -62,6 +62,21 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
     ok('⛔ F3 MORDANT : nomClientDeCode(« BMV12A ») = « Client MV » (pas vide) [' + n.mv + ']', n.mv === 'Client MV');
     ok('P2. PRÉSERVE : nomClientDeCode(« B54A ») = « Client R » (inchangé) [' + n.reel + ']', n.reel === 'Client R');
 
+    // ── M3 : le CAS RÉEL d'aujourd'hui — colonne Média clients inexistante → TOUS les clients sont « champ absent ».
+    // Ce cas n'était jamais exercé (le banc 3a donnait un média explicite partout). Un client à média ABSENT doit
+    // compter côté Réel et PAS côté MV. Le mordant mord si on rend le défaut permissif : (cl.média||'Réel Média')
+    // → (cl.média||média) ferait passer le 1er client Brand MV de BMV1 à BMV67.
+    console.log('\n\x1b[1mM3. client à média ABSENT → compté Réel, PAS MV (colonne clients inexistante)\x1b[0m');
+    const m3 = await page.evaluate(() => {
+      compteurs = {};
+      compteurs[cleCompteur('Brand', 'Réel Média')] = { prefixe: 'B', dernierNumero: 0 };
+      compteurs[cleCompteur('Brand', 'Maman Vogue')] = { prefixe: 'BMV', dernierNumero: 0 };
+      const cl = [{ code: 'B66', nom: 'Client sans clé média' }];   // AUCUNE clé « média » : le cas réel
+      return { reel: prochainNumeroBrand(cl, 'Réel Média'), mv: prochainNumeroBrand(cl, 'Maman Vogue') };
+    });
+    ok('M3a. média absent → compté RÉEL (prochainNumeroBrand Réel = 67) [' + m3.reel + ']', m3.reel === 67);
+    ok('⛔ M3b MORDANT : média absent → PAS compté MV (prochainNumeroBrand MV = 1, jamais 67) [' + m3.mv + ']', m3.mv === 1);
+
     console.log('\n' + (fails ? '\x1b[31m' + fails + ' FAIL' : '\x1b[32mTOUT VERT') + '\x1b[0m');
   } catch (e) {
     console.error('ERREUR BANC :', e && e.stack || e); fails++;
