@@ -8113,17 +8113,19 @@ function calSetJournaliste(v){ calFilterJournaliste=v||''; renderCalendrier(); }
 function renderDashboard(){
   const now=new Date();
   const MOIS=['Jan','Fév','Mar','Avr','Mai','Jun','Jul','Aoû','Sep','Oct','Nov','Déc'];
+  // PR 9 : tous les chiffres du dashboard sont scopés par le média choisi. « Tous médias » = tout ; défaut Réel.
+  const base = (dashStatsMedia==='Tous médias') ? sujets : sujets.filter(s=>(s.média||'Réel Média')===dashStatsMedia);
 
   // ── KPIs globaux ──
-  const total=sujets.length;
-  const pad=sujets.filter(s=>s.statut==='PAD').length;
-  const enCours=sujets.filter(s=>s.statut&&s.statut!=='PAD'&&s.statut!=='Brief / Idée').length;
-  const briefs=sujets.filter(s=>s.statut==='Brief / Idée'||!s.statut).length;
-  const avecV1=sujets.filter(s=>s.lien1).length;
+  const total=base.length;
+  const pad=base.filter(s=>s.statut==='PAD').length;
+  const enCours=base.filter(s=>s.statut&&s.statut!=='PAD'&&s.statut!=='Brief / Idée').length;
+  const briefs=base.filter(s=>s.statut==='Brief / Idée'||!s.statut).length;
+  const avecV1=base.filter(s=>s.lien1).length;
 
   // ── Répartition par format ──
   const fmtCount={};
-  sujets.forEach(s=>{if(s.format)fmtCount[s.format]=(fmtCount[s.format]||0)+1;});
+  base.forEach(s=>{if(s.format)fmtCount[s.format]=(fmtCount[s.format]||0)+1;});
   const maxFmt=Math.max(...Object.values(fmtCount),1);
 
   // ── Par mois (6 derniers mois) — tournages ──
@@ -8134,26 +8136,26 @@ function renderDashboard(){
       const d=new Date(now); d.setDate(now.getDate()-i);
       const dStr=d.toISOString().split('T')[0];
       const jours=['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];
-      const tournes=sujets.filter(s=>s.tourJ1&&s.tourJ1.startsWith(dStr)).length;
-      const montes=sujets.filter(s=>s.montJ1&&s.montJ1.startsWith(dStr)).length;
-      const pads=sujets.filter(s=>s.diffusion&&s.diffusion.startsWith(dStr)).length;
+      const tournes=base.filter(s=>s.tourJ1&&s.tourJ1.startsWith(dStr)).length;
+      const montes=base.filter(s=>s.montJ1&&s.montJ1.startsWith(dStr)).length;
+      const pads=base.filter(s=>s.diffusion&&s.diffusion.startsWith(dStr)).length;
       moisData.push({label:jours[d.getDay()],tournes,montes,pads});
     }
   } else {
     for(let i=dashPeriode-1;i>=0;i--){
       const d=new Date(now.getFullYear(),now.getMonth()-i,1);
       const m=d.getMonth(); const y=d.getFullYear();
-      const tournes=sujets.filter(s=>{
+      const tournes=base.filter(s=>{
         if(!s.tourJ1)return false;
         const dt=new Date(s.tourJ1);
         return dt.getMonth()===m&&dt.getFullYear()===y;
       }).length;
-      const montes=sujets.filter(s=>{
+      const montes=base.filter(s=>{
         if(!s.montJ1)return false;
         const dt=new Date(s.montJ1);
         return dt.getMonth()===m&&dt.getFullYear()===y;
       }).length;
-      const pads=sujets.filter(s=>{
+      const pads=base.filter(s=>{
         if(!s.diffusion)return false;
         const dt=new Date(s.diffusion);
         return dt.getMonth()===m&&dt.getFullYear()===y;
@@ -8165,7 +8167,7 @@ function renderDashboard(){
 
   // ── Délais moyens ──
   function moyJours(fn){
-    const vals=sujets.map(fn).filter(v=>v!==null&&v>0&&v<365);
+    const vals=base.map(fn).filter(v=>v!==null&&v>0&&v<365);
     if(!vals.length)return null;
     return Math.round(vals.reduce((a,b)=>a+b,0)/vals.length);
   }
@@ -8180,7 +8182,7 @@ function renderDashboard(){
 
   // ── Par journaliste ──
   const jCount={};const jPad={};
-  sujets.forEach(s=>{
+  base.forEach(s=>{
     const j=s.journaliste||'Non attribué';
     jCount[j]=(jCount[j]||0)+1;
     if(s.statut==='PAD')jPad[j]=(jPad[j]||0)+1;
@@ -8191,7 +8193,7 @@ function renderDashboard(){
   // ── Alertes ──
   const alertes=[];
   const DELAI_BRIEF=7;const DELAI_MONTAGE=5;const DELAI_VALID=3;
-  sujets.forEach(s=>{
+  base.forEach(s=>{
     const age=diffJ(s.created,new Date().toISOString());
     if((s.statut==='Brief / Idée'||!s.statut)&&age>DELAI_BRIEF)
       alertes.push({type:'amber',title:s.titre,msg:`Brief depuis ${age} jours — pas encore en séquencier`,code:s.code,id:s.id});
@@ -8324,6 +8326,7 @@ function renderDashboard(){
     </div>`;
   html+=`<div class="dash-card">
     <div class="dash-section-title" style="font-size:10px">📊 Export stats</div>
+    <select onchange="setStatsMedia(this.value)" title="Média des chiffres (dashboard + export)" style="width:100%;margin-bottom:8px;background:var(--bg3);border:1px solid var(--border2);color:var(--text2);padding:6px 8px;border-radius:6px;font-size:11px;outline:none">${buildMediaSelect()}</select>
     <div style="display:flex;gap:8px;margin-bottom:10px">
       <select onchange="setStatsMois(this.value)" style="flex:1;background:var(--bg3);border:1px solid var(--border2);color:var(--text2);padding:6px 8px;border-radius:6px;font-size:11px;outline:none">${buildMoisSelect()}</select>
       <select onchange="setStatsAnnee(this.value)" style="flex:1;background:var(--bg3);border:1px solid var(--border2);color:var(--text2);padding:6px 8px;border-radius:6px;font-size:11px;outline:none"><option value='all' ${dashStatsAnnee==='all'?'selected':''}>Toutes années</option>${buildAnneeSelect()}</select>
@@ -9740,22 +9743,25 @@ function listSort(col) {
 }
 
 const MOIS_LABELS=['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
-let dashStatsMois=new Date().getMonth(),dashStatsAnnee=String(new Date().getFullYear());
+let dashStatsMois=new Date().getMonth(),dashStatsAnnee=String(new Date().getFullYear()),dashStatsMedia='Réel Média';
 function buildMoisSelect(){let h=`<option value='-1' ${dashStatsMois===-1?'selected':''}>Tous les mois</option>`;MOIS_LABELS.forEach((l,i)=>{h+=`<option value='${i}' ${dashStatsMois===i?'selected':''}>${l}</option>`;});return h;}
 function buildAnneeSelect(){const now=new Date();let h='';for(let y=now.getFullYear();y>=now.getFullYear()-3;y--){h+=`<option value='${y}' ${dashStatsAnnee===String(y)?'selected':''}>${y}</option>`;}return h;}
 function setStatsMois(v){dashStatsMois=parseInt(v);}
 function setStatsAnnee(v){dashStatsAnnee=v;}
-function getStatsPeriodeSujets(){return sujets.filter(s=>{if(!s.created)return false;const d=new Date(s.created);return(dashStatsAnnee==='all'||d.getFullYear()===parseInt(dashStatsAnnee))&&(dashStatsMois===-1||d.getMonth()===dashStatsMois);});}
+function setStatsMedia(v){dashStatsMedia=v;appRenderDashboard();} // le média scope AUSSI les KPI du dashboard → on re-rend
+function buildMediaSelect(){return ['Réel Média','Maman Vogue','Tous médias'].map(m=>`<option value="${m}" ${dashStatsMedia===m?'selected':''}>${m}</option>`).join('');}
+// média : 'Tous médias' (ou absent) → aucun filtre média ; sinon le média visé (défaut via dashStatsMedia).
+function getStatsPeriodeSujets(media){const m=media||dashStatsMedia;return sujets.filter(s=>{if(!s.created)return false;if(m&&m!=='Tous médias'&&(s.média||'Réel Média')!==m)return false;const d=new Date(s.created);return(dashStatsAnnee==='all'||d.getFullYear()===parseInt(dashStatsAnnee))&&(dashStatsMois===-1||d.getMonth()===dashStatsMois);});}
 function exportStatsTxt(){
-  const list=getStatsPeriodeSujets(),formats=[...new Set(list.map(s=>s.format).filter(Boolean))].sort(),jours=[...new Set(list.map(s=>s.journaliste).filter(Boolean))].sort();
+  const media=dashStatsMedia,list=getStatsPeriodeSujets(media),formats=[...new Set(list.map(s=>s.format).filter(Boolean))].sort(),jours=[...new Set(list.map(s=>s.journaliste).filter(Boolean))].sort();
   let pl=(dashStatsMois!==-1?MOIS_LABELS[dashStatsMois]+' ':'')+(dashStatsAnnee==='all'?'Toutes années':dashStatsAnnee);
   const sep='─'.repeat(60),date=new Date().toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric'});
-  let txt=`STATS PRODUCTION — Réel Média\n${sep}\nPériode : ${pl}\nExport  : ${date}\n${sep}\n\n`;
+  let txt=`STATS PRODUCTION — ${media}\n${sep}\nPériode : ${pl}\nExport  : ${date}\n${sep}\n\n`;
   const cW=12,nW=16;let hdr='Journaliste'.padEnd(nW);formats.forEach(f=>{hdr+=f.substring(0,cW-1).padStart(cW);});hdr+='Total'.padStart(cW);txt+=hdr+'\n'+'─'.repeat(hdr.length)+'\n';
   jours.forEach(j=>{const p=list.filter(s=>s.journaliste===j);let l=j.substring(0,nW-1).padEnd(nW);formats.forEach(f=>{l+=(p.filter(s=>s.format===f).length||'—').toString().padStart(cW);});l+=p.length.toString().padStart(cW);txt+=l+'\n';});
   txt+='─'.repeat(hdr.length)+'\n';let tot='TOTAL'.padEnd(nW);formats.forEach(f=>{tot+=(list.filter(s=>s.format===f).length||'—').toString().padStart(cW);});tot+=list.length.toString().padStart(cW);txt+=tot+'\n\n'+sep+'\n';
   const blob=new Blob([txt],{type:'text/plain;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');
-  a.href=url;a.download=`Stats_${pl.replace(/ /g,'_')}_${date.replace(/\//g,'-')}.txt`;document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(url);
+  a.href=url;a.download=`Stats_${media.replace(/ /g,'_')}_${pl.replace(/ /g,'_')}_${date.replace(/\//g,'-')}.txt`;document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(url);
   toast('📄 Stats exportées','ok');
 }
 
