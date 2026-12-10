@@ -28,7 +28,7 @@ function configureVapid() {
   webpush.setVapidDetails(subject, pub, priv);
 }
 
-async function createNotionNotif({ type, sujetId, sujetCode, sujetTitre, destinataire, auteur, message }) {
+async function createNotionNotif({ type, sujetId, sujetCode, sujetTitre, destinataire, auteur, message, média }) {
   const token = process.env.NOTION_TOKEN;
   if (!token) throw new Error('NOTION_TOKEN manquant');
   const res = await fetch('https://api.notion.com/v1/pages', {
@@ -48,6 +48,7 @@ async function createNotionNotif({ type, sujetId, sujetCode, sujetTitre, destina
         'Sujet ID': { rich_text: [{ text: { content: String(sujetId || '') } }] },
         'Sujet code': { rich_text: [{ text: { content: String(sujetCode || '') } }] },
         'Sujet titre': { rich_text: [{ text: { content: String(sujetTitre || '') } }] },
+        'Média': { select: { name: String(média || 'Réel Média') } },
         'Lu': { checkbox: false }
       }
     })
@@ -145,6 +146,9 @@ exports.handler = async (event) => {
   catch { return { statusCode: 400, headers, body: JSON.stringify({ ok: false, error: 'JSON invalide' }) }; }
 
   const { type, sujetId, sujetCode, sujetTitre, destinataire, auteur, message } = body;
+  // Média de la DONNÉE, fourni par l'appelant (l'objet qu'il tient au déclenchement). ⛔ JAMAIS déduit du code
+  // (regex) ni d'un lookup `sujets` par id (muet en archivé). Absent → 'Réel Média'.
+  const média = body.média || 'Réel Média';
 
   // ── Autorisation (2/3b-2) : membre identifié OU jeton de review borné à CE sujet. ──
   const az = await authFonction(event, body, { sujetId, sujetCode });
@@ -168,7 +172,7 @@ exports.handler = async (event) => {
 
   let notifId = null;
   try {
-    const notif = await createNotionNotif({ type, sujetId, sujetCode, sujetTitre, destinataire, auteur: auteurReel, message });
+    const notif = await createNotionNotif({ type, sujetId, sujetCode, sujetTitre, destinataire, auteur: auteurReel, message, média });
     notifId = notif?.id || null;
   } catch (e) {
     return { statusCode: 502, headers, body: JSON.stringify({ ok: false, error: 'Création notif Notion échouée: ' + e.message }) };
@@ -178,7 +182,7 @@ exports.handler = async (event) => {
   let pushed = 0;
   try {
     configureVapid();
-    const titre = sujetCode ? `${sujetCode} — Réel Média` : 'Réel Média';
+    const titre = sujetCode ? `${sujetCode} — ${média}` : média;
     pushed = await sendPushes(destinataire, {
       titre,
       message: String(message || ''),
