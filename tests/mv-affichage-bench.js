@@ -5,9 +5,15 @@
 // Mordants (ajouts → ROUGES sur main, VERTS après le changement) :
 //   M1. « Face Cam » sous Maman Vogue → seulement les FMV, aucun code Réel.
 //   M2. « Face Cam » sous Réel Média → seulement les Réel, aucun FMV.
-//   M3. une carte MV porte le badge « MAMAN VOGUE », une carte Réel ne le porte pas.
 // Préservation (VERTE sur main AVANT le changement) :
 //   P4. un filtre de FORMAT SANS média (curFilter.media=null) passe exactement ce qu'il passe aujourd'hui.
+//
+// PR BANCS — trous laissés nus (le code est JUSTE ; on garde ce qui n'était gardé par personne) :
+//   G4. renderSidebarCats rend DEUX sections (RÉEL MÉDIA + MAMAN VOGUE) + le filet ; un bouton MV porte sbCatClick(…,'Maman Vogue').
+//   G5. codeAvecMedia aux SIX sites : le code d'un sujet MV est enveloppé dans le bloc #16403D — PRÉSENCE, pas la
+//       forme (vrai en compact comme en entier) ; un sujet Réel n'a pas ce bloc. Remplace l'ancien M3 qui assertait
+//       « MAMAN VOGUE » (libellé que la PR 10 fera disparaître en compact sur les cartes à client).
+//   G6. appFilter : re-cliquer le même couple (format, média) relâche format ET média.
 
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
@@ -57,15 +63,60 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
     }, prep.toString());
     ok('P4. Face Cam sans média sélectionné → les 10 Face Cam (comme aujourd\'hui) [' + pre + ']', pre === 10);
 
-    console.log('\n\x1b[1mM3 — badge sur la carte (cardHTML)\x1b[0m');
-    const badge = await page.evaluate(() => {
-      const base = { format: 'Face Cam', titre: 't', statut: 'Montage', priorite: '', journaliste: 'Alex', sousFormat: '', abandonne: false, retoursOuverts: 0 };
-      const mv = cardHTML(Object.assign({ id: 'm', code: 'FMV1', média: 'Maman Vogue' }, base));
-      const reel = cardHTML(Object.assign({ id: 'r', code: 'F701', média: 'Réel Média' }, base));
-      return { mv: /MAMAN VOGUE/.test(mv), reel: /MAMAN VOGUE/.test(reel) };
+    console.log('\n\x1b[1mG4 — la barre rend DEUX sections média (renderSidebarCats)\x1b[0m');
+    const g4 = await page.evaluate(() => {
+      if (!document.getElementById('sb-cats')) { const d = document.createElement('div'); d.id = 'sb-cats'; document.body.appendChild(d); }
+      sujets = [{ id: 'r1', format: 'Face Cam', média: 'Réel Média', code: 'F701' }, { id: 'm1', format: 'Face Cam', média: 'Maman Vogue', code: 'FMV1' }];
+      curFilter = { format: null, media: null, etat: null };
+      renderSidebarCats();
+      const h = document.getElementById('sb-cats').innerHTML;
+      return {
+        reel: /RÉEL MÉDIA/.test(h), mv: /MAMAN VOGUE/.test(h),
+        filet: /border-top:1px solid rgba\(255,255,255,0\.07\)/.test(h),
+        arg: /sbCatClick\('[^']*','Maman Vogue'\)/.test(h),
+      };
     });
-    ok('⛔ M3 : carte MV porte le badge « MAMAN VOGUE »', badge.mv === true);
-    ok('M3 : carte Réel ne porte PAS le badge', badge.reel === false);
+    ok('⛔ G4 : tête « RÉEL MÉDIA » ET tête « MAMAN VOGUE » (deux sections)', g4.reel === true && g4.mv === true);
+    ok('⛔ G4 : filet séparateur entre les deux sections', g4.filet === true);
+    ok('⛔ G4 : un bouton MV porte sbCatClick(…, \'Maman Vogue\')', g4.arg === true);
+
+    console.log('\n\x1b[1mG5 — badge #16403D aux SIX sites de rendu du code (présence, pas la forme)\x1b[0m');
+    const g5 = await page.evaluate(() => {
+      const H = '#16403D';
+      const base = { titre: 't', format: 'Face Cam', statut: 'Montage', priorite: '', journaliste: 'Alex', sousFormat: '', abandonne: false, retoursOuverts: 0, lien1: '' };
+      const mkMV = () => Object.assign({ id: 'm', code: 'FMV1', média: 'Maman Vogue' }, base);
+      const mkReel = () => Object.assign({ id: 'r', code: 'F701', média: 'Réel Média' }, base);
+      const vw = () => { let e = document.getElementById('vue-wrap'); if (!e) { e = document.createElement('div'); e.id = 'vue-wrap'; document.body.appendChild(e); } return e; };
+      const viaVue = (fn, s) => { vw(); sujets = [s]; curFilter = { format: null, media: null, etat: null }; fn(); return document.getElementById('vue-wrap').innerHTML; };
+      const viaArch = (s) => { _archivesRecherche = true; sujetsArchives = [s]; searchQuery = ''; return blocArchivesRecherche(); };
+      return {
+        cardHTML: { mv: cardHTML(mkMV()).includes(H), reel: cardHTML(mkReel()).includes(H) },
+        cardHTMLHighlight: { mv: cardHTMLHighlight(mkMV(), '').includes(H), reel: cardHTMLHighlight(mkReel(), '').includes(H) },
+        renderStatut: { mv: viaVue(renderStatut, mkMV()).includes(H), reel: viaVue(renderStatut, mkReel()).includes(H) },
+        renderJournaliste: { mv: viaVue(renderJournaliste, mkMV()).includes(H), reel: viaVue(renderJournaliste, mkReel()).includes(H) },
+        renderListe: { mv: viaVue(renderListe, mkMV()).includes(H), reel: viaVue(renderListe, mkReel()).includes(H) },
+        blocArchivesRecherche: { mv: viaArch(mkMV()).includes(H), reel: viaArch(mkReel()).includes(H) },
+      };
+    });
+    for (const site of ['cardHTML', 'cardHTMLHighlight', 'renderStatut', 'renderJournaliste', 'renderListe', 'blocArchivesRecherche']) {
+      ok('⛔ G5 ' + site + ' : code MV enveloppé dans le bloc #16403D', g5[site].mv === true);
+      ok('G5 ' + site + ' : code Réel SANS le bloc', g5[site].reel === false);
+    }
+
+    console.log('\n\x1b[1mG6 — re-cliquer le même couple relâche format ET média (appFilter)\x1b[0m');
+    const g6 = await page.evaluate(() => {
+      if (!document.getElementById('sb-cats')) { const d = document.createElement('div'); d.id = 'sb-cats'; document.body.appendChild(d); }
+      currentPage = 'dashboard'; // hors 'production' → appFilter ne touche pas cards-wrap
+      sujets = [{ id: 'm1', format: 'Face Cam', média: 'Maman Vogue', code: 'FMV1' }];
+      curFilter = { format: null, media: null, etat: null };
+      appFilter('f', 'Face Cam', null, 'Maman Vogue'); // 1er clic : pose le couple
+      const pose = { format: curFilter.format, media: curFilter.media };
+      appFilter('f', 'Face Cam', null, 'Maman Vogue'); // 2e clic même couple : relâche
+      const relache = { format: curFilter.format, media: curFilter.media };
+      return { pose, relache };
+    });
+    ok('G6 : 1er clic pose (Face Cam, Maman Vogue) [' + g6.pose.format + '/' + g6.pose.media + ']', g6.pose.format === 'Face Cam' && g6.pose.media === 'Maman Vogue');
+    ok('⛔ G6 : 2e clic relâche format ET média [' + g6.relache.format + '/' + g6.relache.media + ']', g6.relache.format === null && g6.relache.media === null);
 
     console.log('\n' + (fails ? '\x1b[31m' + fails + ' FAIL' : '\x1b[32mTOUT VERT') + '\x1b[0m');
   } catch (e) {

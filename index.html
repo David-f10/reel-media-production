@@ -9750,7 +9750,9 @@ function setStatsMois(v){dashStatsMois=parseInt(v);}
 function setStatsAnnee(v){dashStatsAnnee=v;}
 function setStatsMedia(v){dashStatsMedia=v;appRenderDashboard();} // le média scope AUSSI les KPI du dashboard → on re-rend
 function buildMediaSelect(){return ['Réel Média','Maman Vogue','Tous médias'].map(m=>`<option value="${m}" ${dashStatsMedia===m?'selected':''}>${m}</option>`).join('');}
-// média : 'Tous médias' (ou absent) → aucun filtre média ; sinon le média visé (défaut via dashStatsMedia).
+// média : argument EXPLICITE. 'Tous médias' → aucun filtre média.
+// Absent → on retombe sur dashStatsMedia (défaut 'Réel Média'),
+// donc ÇA FILTRE. Aucun appelant n'omet l'argument aujourd'hui.
 function getStatsPeriodeSujets(media){const m=media||dashStatsMedia;return sujets.filter(s=>{if(!s.created)return false;if(m&&m!=='Tous médias'&&(s.média||'Réel Média')!==m)return false;const d=new Date(s.created);return(dashStatsAnnee==='all'||d.getFullYear()===parseInt(dashStatsAnnee))&&(dashStatsMois===-1||d.getMonth()===dashStatsMois);});}
 function exportStatsTxt(){
   const media=dashStatsMedia,list=getStatsPeriodeSujets(media),formats=[...new Set(list.map(s=>s.format).filter(Boolean))].sort(),jours=[...new Set(list.map(s=>s.journaliste).filter(Boolean))].sort();
