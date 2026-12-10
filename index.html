@@ -641,7 +641,7 @@ function ficheSimpleDe(format){
   if (!f) return false;                 // absent de FMT_GRID → fiche complète (repli explicite, jamais un undefined qui passe)
   return f.ficheSimple === true;
 }
-let sujets=[],sujetsArchives=[],idees=[],taches=[],compteurs={},clients=[],equipe=[],activeFmt=null,activeMedia='Réel Média',brandMode=null,curFilter={format:null,etat:null};
+let sujets=[],sujetsArchives=[],idees=[],taches=[],compteurs={},clients=[],equipe=[],activeFmt=null,activeMedia='Réel Média',brandMode=null,curFilter={format:null,media:null,etat:null};
 let mapClientsParCode = new Map(); // code client → nom, reconstruite à chaque (re)chargement de `clients`
 let currentUser=null; // {id, nom, role}
 // `_accesConfigure` : affordance d'INTERFACE du portail « Gérer l'équipe », PAS une frontière de sécurité
@@ -976,7 +976,7 @@ function renderRelevesManquants(){
   const wrap = document.getElementById('cards-wrap');
   if(!wrap) return;
   // La SÉLECTION est EN MÉMOIRE (releveManquant) → toujours exacte et instantanée, indépendante de l'agrégat.
-  const fmtOk = s => !(curFilter && curFilter.format) || s.format === curFilter.format;
+  const fmtOk = s => (!(curFilter && curFilter.format) || s.format === curFilter.format) && (!(curFilter && curFilter.media) || (s.média||'Réel Média') === curFilter.media);
   const list = sujets.filter(s => fmtOk(s) && releveManquant(s));
   if(!list.length){
     wrap.innerHTML = '<div class="empty"><h3>Aucun relevé manquant</h3><p>Toutes les cartes Brand en montage ont leur relevé (ou « sans musique »).</p></div>';
@@ -1020,6 +1020,14 @@ function renderRelevesManquants(){
     <tbody>${rows}</tbody></table></div>`;
 }
 
+// Badge média sur le code (variante A). MV → code dans un bloc #16403D (SURFACE, jamais trait/point), texte
+// #CEA03C ; sur la carte (compact=false) + libellé « MAMAN VOGUE » ; en vue dense kanban/liste (compact=true)
+// le bloc seul (le libellé déborderait une colonne de 80px). Réel → le code inchangé, carte inchangée au pixel.
+function codeAvecMedia(s, codeHtml, compact){
+  if((s && s.média || 'Réel Média') !== 'Maman Vogue') return codeHtml;
+  const bloc = `<span style="background:#16403D;color:#CEA03C;border-radius:5px;padding:1px ${compact?'5':'6'}px">${codeHtml}</span>`;
+  return compact ? bloc : bloc + `<span style="color:#CEA03C;font-size:10px;font-weight:600;letter-spacing:0.06em;margin-left:5px">MAMAN VOGUE</span>`;
+}
 function cardHTML(s){
   const col=FMT_COLORS[s.format]||'#888';
   const prog=Math.round(((STATUS_ORDER.indexOf(s.statut)+1)/STATUS_ORDER.length)*100);
@@ -1029,7 +1037,7 @@ function cardHTML(s){
   return`<div class="card card--c" onclick="openDetail('${s.id}')" style="${priCol?`border-right:3px solid ${priCol}`:''}">
     <div class="card-hdr">
       <span style="display:flex;align-items:center;gap:5px">
-        <span class="card-code"${s.abandonne?' style="color:#8B0000"':''}>${s.code||'—'}</span>${s.abandonne?'<span title="Sujet annulé" style="font-size:9px;color:#8B0000;border:1px solid #8B0000;border-radius:3px;padding:0 4px">⊘ annulé</span>':''}${(()=>{const nc=nomClientDeCode(s.code,s.format);return nc?`<span title="${nc.replace(/"/g,'&quot;')}" style="font-size:10px;color:var(--text3);max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;vertical-align:bottom">${nc}</span>`:''})()}
+        <span class="card-code"${s.abandonne?' style="color:#8B0000"':''}>${codeAvecMedia(s, s.code||'—', false)}</span>${s.abandonne?'<span title="Sujet annulé" style="font-size:9px;color:#8B0000;border:1px solid #8B0000;border-radius:3px;padding:0 4px">⊘ annulé</span>':''}${(()=>{const nc=nomClientDeCode(s.code,s.format);return nc?`<span title="${nc.replace(/"/g,'&quot;')}" style="font-size:10px;color:var(--text3);max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;vertical-align:bottom">${nc}</span>`:''})()}
         ${s.retoursOuverts>0?`<span style="font-size:10px;background:var(--red);color:#fff;padding:1px 6px;border-radius:8px;font-family:var(--mono);font-weight:600">🔔 ${s.retoursOuverts}</span>`:''}
       </span>
       <div style="display:flex;align-items:center;gap:4px">
@@ -7905,7 +7913,7 @@ function renderStatut(){
       const fmt=FMT_COLORS[s.format]||'#888';
       const priCol=s.priorite.includes('Haute')?'var(--red)':s.priorite.includes('Normale')?'var(--amber)':s.priorite.includes('Basse')?'var(--green)':'';
       html+=`<div class="kanban-card" onclick="openDetail('${s.id}')" style="${priCol?`border-right:3px solid ${priCol}`:''}">
-        <div class="kanban-card-code">${s.code||'—'} <span style="color:${fmt};font-size:10px">${s.format}</span></div>
+        <div class="kanban-card-code">${codeAvecMedia(s, s.code||'—', true)} <span style="color:${fmt};font-size:10px">${s.format}</span></div>
         <div class="kanban-card-title" title="${s.titre.replace(/"/g,'&quot;')}">${s.titre}</div>
         <div class="kanban-card-meta">${s.journaliste||'—'}${s.tourJ1?' · '+fmtDate(s.tourJ1):''}</div>
       </div>`;
@@ -7937,7 +7945,7 @@ function renderJournaliste(){
       const dotCol=stColor(s.statut);
       const priCol=s.priorite.includes('Haute')?'var(--red)':s.priorite.includes('Normale')?'var(--amber)':s.priorite.includes('Basse')?'var(--green)':'';
       html+=`<div class="kanban-card" onclick="openDetail('${s.id}')" style="${priCol?`border-right:3px solid ${priCol}`:''}">
-        <div class="kanban-card-code">${s.code||'—'} <span style="color:${fmt}">${s.format}</span></div>
+        <div class="kanban-card-code">${codeAvecMedia(s, s.code||'—', true)} <span style="color:${fmt}">${s.format}</span></div>
         <div class="kanban-card-title" title="${s.titre.replace(/"/g,'&quot;')}">${s.titre}</div>
         <div class="kanban-card-meta" style="display:flex;align-items:center;gap:4px">
           <div class="sdot" style="background:${dotCol};width:5px;height:5px;border-radius:50%;flex-shrink:0"></div>
@@ -9677,7 +9685,7 @@ function renderListe() {
     const col = FMT_COLORS[s.format] || '#888';
     const dotCol = stColor(s.statut);
     html += `<tr onclick="openDetail('${s.id}')">
-      <td class="td-code col-codefmt" style="--fmt-color:${col}${s.abandonne?';color:#8B0000':''}">${s.code||'—'}${s.abandonne?' ⊘':''}</td>
+      <td class="td-code col-codefmt" style="--fmt-color:${col}${s.abandonne?';color:#8B0000':''}">${codeAvecMedia(s, s.code||'—', true)}${s.abandonne?' ⊘':''}</td>
       <td class="td-titre" title="${(s.titre||'').replace(/"/g,'&quot;')}">
         <div style="display:flex;align-items:center;gap:6px;min-width:0">
           <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap${s.abandonne?';text-decoration:line-through;color:var(--text3)':''}">${s.titre}</span>
@@ -9947,7 +9955,7 @@ function appRenderProduction() {
 function appSetVue(vue) {
   currentVue = vue;
   vueActive = vue; // sync avec l'ancien système
-  curFilter = curFilter || {format:null, etat:null};
+  curFilter = curFilter || {format:null, media:null, etat:null};
   majCompteursBarre(); // compteurs PAD + Stock à jour à chaque rendu Production (chargement, tick, filtre, popup, dé-PAD)
   majSuspensionFiltres(); // grise la barre quand un filtre est suspendu par une recherche active
 
@@ -9982,6 +9990,7 @@ function appSetVue(vue) {
 function matchFiltre(s) {
   const cf = curFilter || {};
   if(cf.format && s.format !== cf.format) return false; // axe format
+  if(cf.media && (s.média||'Réel Média') !== cf.media) return false; // axe média (défaut Réel) : « Face Cam » sous un média ne montre que ce média
   const e = cf.etat;                                    // axe état
   if(e && e.v) {
     if(e.t === 'r') { if(!releveManquant(s)) return false; }  // « relevés manquants » (Brand en montage, en mémoire — sans seuil, ≠ verrou)
@@ -10019,7 +10028,7 @@ function majCompteursBarre() {
   // Les compteurs PAD/Stock respectent l'axe FORMAT actif (sinon ils comptaient sur tout sujets[], en
   // décalage avec la vue filtrée). Ils gardent leur propre prédicat (pas matchFiltre) car ils comptent une
   // sous-population PAD précise, pas le filtre d'état courant.
-  const fmtOk = s => !(curFilter && curFilter.format) || s.format === curFilter.format;
+  const fmtOk = s => (!(curFilter && curFilter.format) || s.format === curFilter.format) && (!(curFilter && curFilter.media) || (s.média||'Réel Média') === curFilter.media);
   const elP = document.getElementById('cnt-pad');
   if(elP) elP.textContent = sujets.filter(s => fmtOk(s) && s.statut === 'PAD' && !s.diffusion && !s.enStock).length;
   const elS = document.getElementById('cnt-stock');
@@ -10032,10 +10041,13 @@ function majCompteursBarre() {
 // appFilter route vers le BON axe et ne touche pas l'autre (avant : il écrasait curFilter entier). Re-clic
 // sur un filtre déjà actif → relâche CET axe. el = le bouton statut/diffusion cliqué (sbCatClick passe null
 // pour un format) ; les boutons .sb-filter sont statiques (non re-rendus), on gère leur état actif ici.
-function appFilter(t, v, el) {
-  if(!curFilter) curFilter = {format:null, etat:null};
+function appFilter(t, v, el, media) {
+  if(!curFilter) curFilter = {format:null, media:null, etat:null};
   if(t === 'f') {
-    curFilter.format = (curFilter.format === v) ? null : v;
+    // Format et média vont de pair (un format est cliqué DANS une section média). Re-cliquer le même couple relâche.
+    const meme = curFilter.format === v && (curFilter.media||null) === (media||null);
+    curFilter.format = meme ? null : v;
+    curFilter.media  = meme ? null : (media||null);
   } else { // 's' (statut), 'd' (diffusion) ou 'r' (relevés manquants) → axe ÉTAT, un seul créneau
     const e = curFilter.etat;
     curFilter.etat = (e && e.t === t && e.v === v) ? null : { t, v };
@@ -10067,7 +10079,7 @@ function majToutAfficher() {
   if(b) b.style.display = (curFilter && curFilter.format && curFilter.etat) ? '' : 'none';
 }
 function appFilterTout() {
-  curFilter = {format:null, etat:null};
+  curFilter = {format:null, media:null, etat:null};
   document.querySelectorAll('.sb-filter').forEach(i => i.classList.remove('active'));
   majToutAfficher();
   if(currentPage === 'production') appSetVue(currentVue);
@@ -10078,23 +10090,33 @@ function appFilterTout() {
 function renderSidebarCats() {
   const el = document.getElementById('sb-cats');
   if(!el) return;
-  const counts = {};
-  sujets.forEach(s => { const f = s.format || 'Autre'; counts[f] = (counts[f]||0)+1; });
-  // Ordre des couleurs officielles, puis les formats inattendus réellement présents
-  const ordre = Object.keys(FMT_COLORS).filter(f => counts[f])
-    .concat(Object.keys(counts).filter(f => !FMT_COLORS[f]));
-  el.innerHTML = ordre.map(f => `
-    <button class="sb-cat${curFilter&&curFilter.format===f?' active':''}" onclick="sbCatClick('${f}')">
+  // Comptes par (média, format). Un format n'apparaît QUE s'il a ≥1 sujet DANS ce média. Une section média
+  // n'apparaît que si elle a des sujets. ⛔ pastille = couleur du FORMAT ; le média est porté par la section.
+  const parMedia = {};
+  sujets.forEach(s => { const m = s.média || 'Réel Média'; const f = s.format || 'Autre'; (parMedia[m] = parMedia[m] || {})[f] = (parMedia[m][f]||0)+1; });
+  const section = (media, couleurTitre) => {
+    const counts = parMedia[media]; if(!counts) return '';
+    const ordre = Object.keys(FMT_COLORS).filter(f => counts[f]).concat(Object.keys(counts).filter(f => !FMT_COLORS[f]));
+    if(!ordre.length) return '';
+    const head = `<div style="font-size:10.5px;font-weight:700;letter-spacing:0.09em;color:${couleurTitre};padding:8px 10px 4px">${media==='Maman Vogue'?'MAMAN VOGUE':'RÉEL MÉDIA'}</div>`;
+    const btns = ordre.map(f => `
+    <button class="sb-cat${(curFilter&&curFilter.format===f&&(curFilter.media||'Réel Média')===media)?' active':''}" onclick="sbCatClick('${f}','${media}')">
       <span class="sb-dot" style="background:${FMT_COLORS[f]||'#888'}"></span>
       <span style="flex:1;text-align:left">${f}</span>
       <span class="sb-badge">${counts[f]}</span>
     </button>`).join('');
+    return head + btns;
+  };
+  const reel = section('Réel Média', '#555');
+  const mv = section('Maman Vogue', '#CEA03C');
+  const filet = (reel && mv) ? '<div style="border-top:1px solid rgba(255,255,255,0.07);margin:6px 0"></div>' : '';
+  el.innerHTML = reel + filet + mv;
 }
 
-function sbCatClick(fmt) {
+function sbCatClick(fmt, media) {
   if(currentPage !== 'production') navTo('production');
   // Le pill format a été retiré de la barre → on filtre directement (sidebar surlignée par renderSidebarCats).
-  appFilter('f', fmt, null);
+  appFilter('f', fmt, null, media);   // le média vient de la SECTION cliquée (Réel / Maman Vogue)
 }
 
 // ── Dashboard ──
@@ -10345,7 +10367,7 @@ function blocArchivesRecherche() {
   arch.forEach(s => {
     const col = FMT_COLORS[s.format] || '#888';
     h += `<tr style="cursor:pointer" onclick="ouvrirFicheArchive('${s.id}')">
-      <td class="td-code col-codefmt" style="--fmt-color:${col}">${highlightText(s.code||'—', searchQuery)}</td>
+      <td class="td-code col-codefmt" style="--fmt-color:${col}">${codeAvecMedia(s, highlightText(s.code||'—', searchQuery), true)}</td>
       <td class="td-titre" title="${(s.titre||'').replace(/"/g,'&quot;')}"><span>${highlightText(s.titre||'', searchQuery)}</span></td>
       <td class="td-fmt col-format"><span style="color:${col};font-size:11px;font-weight:500">${s.format||'—'}</span></td>
       ${clientCell(s.code, s.format, searchQuery, true)}
@@ -10718,7 +10740,7 @@ function cardHTMLHighlight(s, q) {
   return`<div class="card card--c" onclick="openDetail('${s.id}')" style="${priCol?`border-right:3px solid ${priCol}`:''}">
     <div class="card-hdr">
       <span style="display:flex;align-items:center;gap:5px">
-        <span class="card-code"${s.abandonne?' style="color:#8B0000"':''}>${highlightText(s.code||'—',q)}</span>${s.abandonne?'<span title="Sujet annulé" style="font-size:9px;color:#8B0000;border:1px solid #8B0000;border-radius:3px;padding:0 4px">⊘ annulé</span>':''}${(()=>{const nc=nomClientDeCode(s.code,s.format);return nc?`<span title="${nc.replace(/"/g,'&quot;')}" style="font-size:10px;color:var(--text3);max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;vertical-align:bottom">${highlightText(nc,q)}</span>`:''})()}
+        <span class="card-code"${s.abandonne?' style="color:#8B0000"':''}>${codeAvecMedia(s, highlightText(s.code||'—',q), false)}</span>${s.abandonne?'<span title="Sujet annulé" style="font-size:9px;color:#8B0000;border:1px solid #8B0000;border-radius:3px;padding:0 4px">⊘ annulé</span>':''}${(()=>{const nc=nomClientDeCode(s.code,s.format);return nc?`<span title="${nc.replace(/"/g,'&quot;')}" style="font-size:10px;color:var(--text3);max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;vertical-align:bottom">${highlightText(nc,q)}</span>`:''})()}
         ${s.retoursOuverts>0?`<span style="font-size:10px;background:var(--red);color:#fff;padding:1px 6px;border-radius:8px;font-family:var(--mono);font-weight:600">🔔 ${s.retoursOuverts}</span>`:''}
       </span>
       <div style="display:flex;align-items:center;gap:6px">
