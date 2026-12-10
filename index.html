@@ -1034,10 +1034,12 @@ function cardHTML(s){
   const dotCol=stColor(s.statut);
   const init=s.journaliste?s.journaliste.substring(0,2).toUpperCase():'?';
   const priCol=s.priorite.includes('Haute')?'var(--red)':s.priorite.includes('Normale')?'var(--amber)':s.priorite.includes('Basse')?'var(--green)':'';
-  return`<div class="card card--c" onclick="openDetail('${s.id}')" style="${priCol?`border-right:3px solid ${priCol}`:''}">
+  const nc=nomClientDeCode(s.code,s.format); // nom de client → décide AUSSI la forme du badge (compact quand il y en a un)
+  const bordMV=s.média==='Maman Vogue'?'border-left:3px solid #CEA03C;':''; // signal MV de loin ; carte Réel : rien
+  return`<div class="card card--c" onclick="openDetail('${s.id}')" style="${bordMV}${priCol?`border-right:3px solid ${priCol}`:''}">
     <div class="card-hdr">
       <span style="display:flex;align-items:center;gap:5px">
-        <span class="card-code"${s.abandonne?' style="color:#8B0000"':''}>${codeAvecMedia(s, s.code||'—', false)}</span>${s.abandonne?'<span title="Sujet annulé" style="font-size:9px;color:#8B0000;border:1px solid #8B0000;border-radius:3px;padding:0 4px">⊘ annulé</span>':''}${(()=>{const nc=nomClientDeCode(s.code,s.format);return nc?`<span title="${nc.replace(/"/g,'&quot;')}" style="font-size:10px;color:var(--text3);max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;vertical-align:bottom">${nc}</span>`:''})()}
+        <span class="card-code"${s.abandonne?' style="color:#8B0000"':''}>${codeAvecMedia(s, s.code||'—', !!nc)}</span>${s.abandonne?'<span title="Sujet annulé" style="font-size:9px;color:#8B0000;border:1px solid #8B0000;border-radius:3px;padding:0 4px">⊘ annulé</span>':''}${nc?`<span title="${nc.replace(/"/g,'&quot;')}" style="font-size:10px;color:var(--text3);max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;vertical-align:bottom">${nc}</span>`:''}
         ${s.retoursOuverts>0?`<span style="font-size:10px;background:var(--red);color:#fff;padding:1px 6px;border-radius:8px;font-family:var(--mono);font-weight:600">🔔 ${s.retoursOuverts}</span>`:''}
       </span>
       <div style="display:flex;align-items:center;gap:4px">
@@ -10232,9 +10234,9 @@ async function renderDashJournaliste() {
   const fmtJ = ds => new Date(ds).toLocaleDateString('fr-FR',{weekday:'short',day:'2-digit',month:'2-digit'});
   const semaine = [];
   cartes.forEach(s => {
-    if(dansSemaine(s.tourJ1)) semaine.push({id:s.id, code:s.code, titre:s.titre, kind:'🎥 Tournage', d:s.tourJ1});
-    if(dansSemaine(s.tourJ2)) semaine.push({id:s.id, code:s.code, titre:s.titre, kind:'🎥 Tournage', d:s.tourJ2});
-    [s.montJ1,s.montJ2,s.montJ3].forEach(m => { if(dansSemaine(m)) semaine.push({id:s.id, code:s.code, titre:s.titre, kind:'✂️ Montage', d:m}); });
+    if(dansSemaine(s.tourJ1)) semaine.push({id:s.id, code:s.code, média:s.média, titre:s.titre, kind:'🎥 Tournage', d:s.tourJ1});
+    if(dansSemaine(s.tourJ2)) semaine.push({id:s.id, code:s.code, média:s.média, titre:s.titre, kind:'🎥 Tournage', d:s.tourJ2});
+    [s.montJ1,s.montJ2,s.montJ3].forEach(m => { if(dansSemaine(m)) semaine.push({id:s.id, code:s.code, média:s.média, titre:s.titre, kind:'✂️ Montage', d:m}); });
   });
   semaine.sort((a,b)=> new Date(a.d)-new Date(b.d));
 
@@ -10261,20 +10263,20 @@ async function renderDashJournaliste() {
   const blocAFaire = carte(titreBloc('À faire maintenant', actions.length) + (actions.length
     ? actions.map(a => ligne(a.id,
         `<span style="font-size:12px;color:var(--text)"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${a.accent};margin-right:7px"></span>${a.label}</span>`,
-        `<span style="font-size:11px;color:var(--text3);font-family:var(--mono)">${a.code||''}</span>`)).join('')
+        `<span style="font-size:11px;color:var(--text3);font-family:var(--mono)">${(()=>{const cs=cartes.find(c=>c.id===a.id);return codeAvecMedia(cs||{},a.code||'',true);})()}</span>`)).join('')
     : vide('Rien à traiter — tu es à jour ✅')));
 
   const blocProjets = carte(titreBloc('Tes projets en cours', actives.length)
     + (actives.length ? `<div style="display:flex;border-radius:4px;overflow:hidden;margin-bottom:10px">${barre}</div>` : '')
     + (actives.length
       ? actives.map(s => ligne(s.id,
-          `<span style="font-size:12px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><span style="font-family:var(--mono);color:var(--text3);margin-right:6px">${s.code||'—'}</span>${escapeHtml(s.titre)}</span>`,
+          `<span style="font-size:12px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><span style="font-family:var(--mono);color:var(--text3);margin-right:6px">${codeAvecMedia(s, s.code||'—', true)}</span>${escapeHtml(s.titre)}</span>`,
           `<span class="pill" style="background:var(--bg4);color:${stColor(s.statut)};white-space:nowrap;font-size:10px">${s.statut||'—'}</span>`)).join('')
       : vide('Aucun projet actif')));
 
   const blocSemaine = carte(titreBloc('Cette semaine', semaine.length) + (semaine.length
     ? semaine.map(e => ligne(e.id,
-        `<span style="font-size:12px;color:var(--text)">${e.kind} <span style="font-family:var(--mono);color:var(--text3);margin:0 6px">${e.code||''}</span>${escapeHtml(e.titre)}</span>`,
+        `<span style="font-size:12px;color:var(--text)">${e.kind} <span style="font-family:var(--mono);color:var(--text3);margin:0 6px">${codeAvecMedia(e, e.code||'', true)}</span>${escapeHtml(e.titre)}</span>`,
         `<span style="font-size:11px;color:var(--text3);white-space:nowrap">${fmtJ(e.d)}</span>`)).join('')
     : vide('Aucun tournage ni montage cette semaine (d\'après les dates renseignées)')));
 
@@ -10745,10 +10747,12 @@ function cardHTMLHighlight(s, q) {
   const dotCol=stColor(s.statut);
   const init=s.journaliste?s.journaliste.substring(0,2).toUpperCase():'?';
   const priCol=s.priorite.includes('Haute')?'var(--red)':s.priorite.includes('Normale')?'var(--amber)':s.priorite.includes('Basse')?'var(--green)':'';
-  return`<div class="card card--c" onclick="openDetail('${s.id}')" style="${priCol?`border-right:3px solid ${priCol}`:''}">
+  const nc=nomClientDeCode(s.code,s.format); // nom de client → décide AUSSI la forme du badge (compact quand il y en a un)
+  const bordMV=s.média==='Maman Vogue'?'border-left:3px solid #CEA03C;':''; // signal MV de loin ; carte Réel : rien
+  return`<div class="card card--c" onclick="openDetail('${s.id}')" style="${bordMV}${priCol?`border-right:3px solid ${priCol}`:''}">
     <div class="card-hdr">
       <span style="display:flex;align-items:center;gap:5px">
-        <span class="card-code"${s.abandonne?' style="color:#8B0000"':''}>${codeAvecMedia(s, highlightText(s.code||'—',q), false)}</span>${s.abandonne?'<span title="Sujet annulé" style="font-size:9px;color:#8B0000;border:1px solid #8B0000;border-radius:3px;padding:0 4px">⊘ annulé</span>':''}${(()=>{const nc=nomClientDeCode(s.code,s.format);return nc?`<span title="${nc.replace(/"/g,'&quot;')}" style="font-size:10px;color:var(--text3);max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;vertical-align:bottom">${highlightText(nc,q)}</span>`:''})()}
+        <span class="card-code"${s.abandonne?' style="color:#8B0000"':''}>${codeAvecMedia(s, highlightText(s.code||'—',q), !!nc)}</span>${s.abandonne?'<span title="Sujet annulé" style="font-size:9px;color:#8B0000;border:1px solid #8B0000;border-radius:3px;padding:0 4px">⊘ annulé</span>':''}${nc?`<span title="${nc.replace(/"/g,'&quot;')}" style="font-size:10px;color:var(--text3);max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;vertical-align:bottom">${highlightText(nc,q)}</span>`:''}
         ${s.retoursOuverts>0?`<span style="font-size:10px;background:var(--red);color:#fff;padding:1px 6px;border-radius:8px;font-family:var(--mono);font-weight:600">🔔 ${s.retoursOuverts}</span>`:''}
       </span>
       <div style="display:flex;align-items:center;gap:6px">
