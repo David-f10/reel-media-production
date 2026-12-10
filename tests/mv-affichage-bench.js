@@ -20,6 +20,13 @@
 //   libellé entier ; #3 carte MV → bord gauche #CEA03C, Réel non ; #4 board perso (renderDashJournaliste) badge le
 //   code sur 3 blocs (À faire, Tes projets, Cette semaine — Activité HORS garde, son code est de la prose) ;
 //   #5 (préservation) carte Réel inchangée. Rouge sur main : #1, #3, #4.
+//
+// PR 10b — reste de l'écart visuel (présentation pure) :
+//   #1 barre rend le bloc MV teinté (fond + bordure or), section Réel sans bloc ; #2 pastille de filtre actif nomme
+//   média+format, en LECTURE SEULE (<span>, ni onclick/cursor/tabindex ; l'action « relâcher » reste sb-tout) ;
+//   #3 carte MV → pastille format + avatar verts, carte Réel non ; #4 média+format MV sans carte → message MV +
+//   accent or (idiome .empty, accent MV uniquement) ; #5 (préservation) carte Réel + vide Réel inchangés.
+//   Rouge sur main : #1, #2, #3, #4. codeAvecMedia NON touchée → G5 et ses gardes restent verts.
 
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
@@ -183,6 +190,59 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
     //    Ne pas l'ajouter ici — il n'y a rien à badger sans reformater les messages d'activiteRecente.
     ok('⛔ PR10 #4 : board perso badge le code sur 3 blocs (À faire, Tes projets, Cette semaine) [' + board.occMV + ']', board.occMV >= 3);
     ok('PR10 #4 : board perso d\'un sujet Réel → aucune enveloppe [' + board.occReel + ']', board.occReel === 0);
+
+    console.log('\n\x1b[1mPR 10b — bloc sidebar · pastille de filtre · pastille format + avatar · encadré vide\x1b[0m');
+    const p10b = await page.evaluate(() => {
+      searchQuery = '';
+      // #1 — sidebar : bloc MV teinté. Rendu MV-seul puis Réel-seul pour isoler la présence/absence du bloc.
+      if (!document.getElementById('sb-cats')) { const d = document.createElement('div'); d.id = 'sb-cats'; document.body.appendChild(d); }
+      curFilter = { format: null, media: null, etat: null };
+      sujets = [{ id: 'm1', format: 'Face Cam', média: 'Maman Vogue', code: 'FMV1' }];
+      renderSidebarCats(); const sbMV = document.getElementById('sb-cats').innerHTML;
+      sujets = [{ id: 'r1', format: 'Face Cam', média: 'Réel Média', code: 'F701' }];
+      renderSidebarCats(); const sbReel = document.getElementById('sb-cats').innerHTML;
+
+      // #2 — pastille de filtre actif (lecture seule)
+      if (!document.getElementById('filtre-actif')) { const s = document.createElement('span'); s.id = 'filtre-actif'; document.body.appendChild(s); }
+      sujets = [{ id: 'd1', format: 'Desk', média: 'Maman Vogue', code: 'DMV1', statut: 'Montage' }];
+      curFilter = { format: 'Desk', media: 'Maman Vogue', etat: null };
+      if (typeof renderFiltreActif === 'function') renderFiltreActif(); // absente sur main → pastille vide → #2 rouge proprement, sans throw
+      const pill = document.getElementById('filtre-actif');
+
+      // #3 — carte MV : pastille format verte + avatar vert ; carte Réel : non
+      const base = { titre: 't', statut: 'Montage', priorite: '', journaliste: 'Alex', sousFormat: '', abandonne: false, retoursOuverts: 0, lien1: '' };
+      const cmv = cardHTML(Object.assign({ id: 'm', code: 'FMV1', format: 'Face Cam', média: 'Maman Vogue' }, base));
+      const creel = cardHTML(Object.assign({ id: 'r', code: 'F701', format: 'Face Cam', média: 'Réel Média' }, base));
+
+      // #4/#5 — grille vide : message + accent UNIQUEMENT média MV ; vide Réel = .empty standard
+      if (!document.getElementById('cards-wrap')) { const d = document.createElement('div'); d.id = 'cards-wrap'; document.body.appendChild(d); }
+      sujets = [{ id: 'x', format: 'Face Cam', média: 'Réel Média', code: 'F701' }]; // aucune carte MV
+      curFilter = { format: null, media: 'Maman Vogue', etat: null }; renderCards();
+      const videMV = document.getElementById('cards-wrap').innerHTML;
+      sujets = []; curFilter = { format: null, media: 'Réel Média', etat: null }; renderCards();
+      const videReel = document.getElementById('cards-wrap').innerHTML;
+
+      const fmtBloc = /background:rgba\(22,64,61,0\.7\)/, avMV = /class="av" style="background:#16403D;color:#CEA03C"/;
+      const accentOr = /dashed rgba\(206,160,60,0\.3\)/;
+      return {
+        sbBlocMV: /background:rgba\(22,64,61,0\.45\)/.test(sbMV) && /rgba\(206,160,60,0\.18\)/.test(sbMV),
+        sbBlocReelAbsent: !/background:rgba\(22,64,61,0\.45\)/.test(sbReel),
+        pillNomme: /Maman Vogue/.test(pill.textContent) && /Desk/.test(pill.textContent),
+        pillLectureSeule: pill.tagName === 'SPAN' && !pill.hasAttribute('tabindex') && !/onclick/i.test(pill.outerHTML) && !/cursor\s*:\s*pointer/i.test(pill.getAttribute('style') || ''),
+        cmvFmt: fmtBloc.test(cmv), cmvAv: avMV.test(cmv),
+        creelFmt: !fmtBloc.test(creel), creelAv: !avMV.test(creel),
+        videMVmsg: /Les cartes Réel Média ne s'affichent pas ici/.test(videMV) && accentOr.test(videMV),
+        videReelStd: /class="empty"/.test(videReel) && !accentOr.test(videReel),
+      };
+    });
+    ok('⛔ PR10b #1 : barre rend le bloc MV (fond rgba(22,64,61,0.45) + bordure or)', p10b.sbBlocMV === true);
+    ok('PR10b #1 : section Réel SANS le bloc teinté', p10b.sbBlocReelAbsent === true);
+    ok('⛔ PR10b #2 : la pastille nomme le média ET le format courants', p10b.pillNomme === true);
+    ok('PR10b #2 : pastille = <span> lecture seule (ni onclick, ni cursor, ni tabindex)', p10b.pillLectureSeule === true);
+    ok('⛔ PR10b #3 : carte MV → pastille format verte ET avatar vert', p10b.cmvFmt === true && p10b.cmvAv === true);
+    ok('PR10b #5 : carte Réel → ni pastille ni avatar verts (inchangée)', p10b.creelFmt === true && p10b.creelAv === true);
+    ok('⛔ PR10b #4 : média+format MV sans carte → message MV + accent or', p10b.videMVmsg === true);
+    ok('PR10b #5 : vide Réel garde le .empty standard (pas d\'accent or)', p10b.videReelStd === true);
 
     console.log('\n' + (fails ? '\x1b[31m' + fails + ' FAIL' : '\x1b[32mTOUT VERT') + '\x1b[0m');
   } catch (e) {
