@@ -10,10 +10,16 @@
 //
 // PR BANCS — trous laissés nus (le code est JUSTE ; on garde ce qui n'était gardé par personne) :
 //   G4. renderSidebarCats rend DEUX sections (RÉEL MÉDIA + MAMAN VOGUE) + le filet ; un bouton MV porte sbCatClick(…,'Maman Vogue').
-//   G5. codeAvecMedia aux SIX sites : le code d'un sujet MV est enveloppé dans le bloc #16403D — PRÉSENCE, pas la
-//       forme (vrai en compact comme en entier) ; un sujet Réel n'a pas ce bloc. Remplace l'ancien M3 qui assertait
-//       « MAMAN VOGUE » (libellé que la PR 10 fera disparaître en compact sur les cartes à client).
+//   G5. codeAvecMedia aux SIX sites : le code d'un sujet MV est enveloppé, un sujet Réel non. Marqueur DÉ-COUPLÉ du
+//       vert (dérivé de codeAvecMedia via sentinelle, pas d'un hex en dur) + deux gardes sur codeAvecMedia elle-même,
+//       pour qu'un « return codeHtml » (neutralisation) rougisse au lieu de rendre le banc vide de sens.
 //   G6. appFilter : re-cliquer le même couple (format, média) relâche format ET média.
+//
+// PR 10 — écart visuel (la forme du badge + le bord + le 7e site) :
+//   #1 carte AVEC nom de client → badge compact (bloc, pas le libellé « MAMAN VOGUE ») ; #2 carte MV SANS client →
+//   libellé entier ; #3 carte MV → bord gauche #CEA03C, Réel non ; #4 board perso (renderDashJournaliste) badge le
+//   code sur 3 blocs (À faire, Tes projets, Cette semaine — Activité HORS garde, son code est de la prose) ;
+//   #5 (préservation) carte Réel inchangée. Rouge sur main : #1, #3, #4.
 
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
@@ -82,7 +88,13 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
 
     console.log('\n\x1b[1mG5 — badge #16403D aux SIX sites de rendu du code (présence, pas la forme)\x1b[0m');
     const g5 = await page.evaluate(() => {
-      const H = '#16403D';
+      // Marqueur DÉ-COUPLÉ du vert : on dérive l'enveloppe MV de codeAvecMedia elle-même (via une sentinelle), pas d'un
+      // hex en dur. Si la PR 10 (ou une autre) change #16403D, l'attendu suit → G5 reste vert pour la bonne raison.
+      // Deux formes : entière (cartes, compact=false) et compacte (kanban/liste/archives, compact=true).
+      const SENT = '\u0001S\u0001';
+      const mvP = { média: 'Maman Vogue' }, reP = { média: 'Réel Média' };
+      const prefixFull = codeAvecMedia(mvP, SENT, false).split(SENT)[0];
+      const prefixCompact = codeAvecMedia(mvP, SENT, true).split(SENT)[0];
       const base = { titre: 't', format: 'Face Cam', statut: 'Montage', priorite: '', journaliste: 'Alex', sousFormat: '', abandonne: false, retoursOuverts: 0, lien1: '' };
       const mkMV = () => Object.assign({ id: 'm', code: 'FMV1', média: 'Maman Vogue' }, base);
       const mkReel = () => Object.assign({ id: 'r', code: 'F701', média: 'Réel Média' }, base);
@@ -90,17 +102,23 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
       const viaVue = (fn, s) => { vw(); sujets = [s]; curFilter = { format: null, media: null, etat: null }; fn(); return document.getElementById('vue-wrap').innerHTML; };
       const viaArch = (s) => { _archivesRecherche = true; sujetsArchives = [s]; searchQuery = ''; return blocArchivesRecherche(); };
       return {
-        cardHTML: { mv: cardHTML(mkMV()).includes(H), reel: cardHTML(mkReel()).includes(H) },
-        cardHTMLHighlight: { mv: cardHTMLHighlight(mkMV(), '').includes(H), reel: cardHTMLHighlight(mkReel(), '').includes(H) },
-        renderStatut: { mv: viaVue(renderStatut, mkMV()).includes(H), reel: viaVue(renderStatut, mkReel()).includes(H) },
-        renderJournaliste: { mv: viaVue(renderJournaliste, mkMV()).includes(H), reel: viaVue(renderJournaliste, mkReel()).includes(H) },
-        renderListe: { mv: viaVue(renderListe, mkMV()).includes(H), reel: viaVue(renderListe, mkReel()).includes(H) },
-        blocArchivesRecherche: { mv: viaArch(mkMV()).includes(H), reel: viaArch(mkReel()).includes(H) },
+        // Garde (ferme le trou que le hex fermait) : si codeAvecMedia est neutralisée (return codeHtml), prefix='' et
+        // les six « Réel » rougissent (includes('') partout) ; ces deux-ci rougissent aussi, explicitement.
+        guardMV: codeAvecMedia(mvP, 'X', false) !== 'X',
+        guardReel: codeAvecMedia(reP, 'X', false) === 'X',
+        cardHTML: { mv: cardHTML(mkMV()).includes(prefixFull), reel: cardHTML(mkReel()).includes(prefixFull) },
+        cardHTMLHighlight: { mv: cardHTMLHighlight(mkMV(), '').includes(prefixFull), reel: cardHTMLHighlight(mkReel(), '').includes(prefixFull) },
+        renderStatut: { mv: viaVue(renderStatut, mkMV()).includes(prefixCompact), reel: viaVue(renderStatut, mkReel()).includes(prefixCompact) },
+        renderJournaliste: { mv: viaVue(renderJournaliste, mkMV()).includes(prefixCompact), reel: viaVue(renderJournaliste, mkReel()).includes(prefixCompact) },
+        renderListe: { mv: viaVue(renderListe, mkMV()).includes(prefixCompact), reel: viaVue(renderListe, mkReel()).includes(prefixCompact) },
+        blocArchivesRecherche: { mv: viaArch(mkMV()).includes(prefixCompact), reel: viaArch(mkReel()).includes(prefixCompact) },
       };
     });
+    ok('⛔ G5 garde : codeAvecMedia enveloppe un sujet MV (≠ code nu) — sinon le marqueur dé-couplé serait vide de sens', g5.guardMV === true);
+    ok('⛔ G5 garde : codeAvecMedia rend un sujet Réel à l\'identique', g5.guardReel === true);
     for (const site of ['cardHTML', 'cardHTMLHighlight', 'renderStatut', 'renderJournaliste', 'renderListe', 'blocArchivesRecherche']) {
-      ok('⛔ G5 ' + site + ' : code MV enveloppé dans le bloc #16403D', g5[site].mv === true);
-      ok('G5 ' + site + ' : code Réel SANS le bloc', g5[site].reel === false);
+      ok('⛔ G5 ' + site + ' : code MV enveloppé (codeAvecMedia, dé-couplé du vert)', g5[site].mv === true);
+      ok('G5 ' + site + ' : code Réel SANS enveloppe', g5[site].reel === false);
     }
 
     console.log('\n\x1b[1mG6 — re-cliquer le même couple relâche format ET média (appFilter)\x1b[0m');
@@ -117,6 +135,54 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
     });
     ok('G6 : 1er clic pose (Face Cam, Maman Vogue) [' + g6.pose.format + '/' + g6.pose.media + ']', g6.pose.format === 'Face Cam' && g6.pose.media === 'Maman Vogue');
     ok('⛔ G6 : 2e clic relâche format ET média [' + g6.relache.format + '/' + g6.relache.media + ']', g6.relache.format === null && g6.relache.media === null);
+
+    console.log('\n\x1b[1mPR 10 — badge compact si nom de client · bord gauche or · board perso\x1b[0m');
+    const p10 = await page.evaluate(() => {
+      const SENT = '\u0001S\u0001';
+      const prefixCompact = codeAvecMedia({ média: 'Maman Vogue' }, SENT, true).split(SENT)[0];
+      const prefixFull = codeAvecMedia({ média: 'Maman Vogue' }, SENT, false).split(SENT)[0];
+      const base = { titre: 't', statut: 'Montage', priorite: '', journaliste: 'Alex', sousFormat: '', abandonne: false, retoursOuverts: 0, lien1: '' };
+      mapClientsParCode = new Map([['BMV01', 'Studio Nord']]); // nom FABRIQUÉ ; BMV01A → un client existe → forme compacte
+      const avecClient = cardHTML(Object.assign({ id: 'b', code: 'BMV01A', format: 'Brand', média: 'Maman Vogue' }, base));
+      const sansClient = cardHTML(Object.assign({ id: 'm', code: 'FMV1', format: 'Face Cam', média: 'Maman Vogue' }, base));
+      const reel = cardHTML(Object.assign({ id: 'r', code: 'F701', format: 'Face Cam', média: 'Réel Média' }, base));
+      const bord = /border-left:3px solid #CEA03C/;
+      return {
+        clientCompact: !/MAMAN VOGUE/.test(avecClient) && avecClient.includes(prefixCompact), // bloc OUI, libellé NON
+        sansClientEntier: /MAMAN VOGUE/.test(sansClient),                                       // pas de client → libellé entier
+        mvBord: bord.test(sansClient),
+        reelBord: bord.test(reel),
+        reelLabel: /MAMAN VOGUE/.test(reel),
+        reelEnveloppe: reel.includes(prefixCompact) || reel.includes(prefixFull),
+      };
+    });
+    ok('⛔ PR10 #1 : carte AVEC nom de client → badge compact (bloc présent, « MAMAN VOGUE » absent)', p10.clientCompact === true);
+    ok('⛔ PR10 #2 : carte MV SANS client → libellé entier « MAMAN VOGUE »', p10.sansClientEntier === true);
+    ok('⛔ PR10 #3 : carte MV porte le bord gauche #CEA03C', p10.mvBord === true);
+    ok('PR10 #3 : carte Réel ne porte PAS le bord', p10.reelBord === false);
+    ok('PR10 #5 : carte Réel inchangée — ni bord, ni libellé, ni enveloppe', p10.reelBord === false && p10.reelLabel === false && p10.reelEnveloppe === false);
+
+    const board = await page.evaluate(async () => {
+      const SENT = '\u0001S\u0001';
+      const prefixCompact = codeAvecMedia({ média: 'Maman Vogue' }, SENT, true).split(SENT)[0];
+      const today = new Date().toISOString().slice(0, 10);
+      const mk = (over) => Object.assign({ id: 'm3', code: 'FMV3', format: 'Face Cam', média: 'Maman Vogue', statut: 'Montage', titre: 't', priorite: '', lien1: '', lienSeq: 'x', created: '2026-01-01', tourJ1: '', tourJ2: '', montJ1: today, montJ2: '', montJ3: '', diffusion: '', journaliste: 'Camille', archive: false }, over || {});
+      currentUser = { role: 'Journaliste', nom: 'Camille' };
+      chargerRetoursActionnables = async () => ({ m3: { ouverts: 1, clarifications: 0 } }); // → blocAFaire a une action
+      activiteRecente = async () => [];
+      if (!document.getElementById('main-content')) { const d = document.createElement('div'); d.id = 'main-content'; document.body.appendChild(d); }
+      mesCartes = () => [mk()];
+      await renderDashJournaliste();
+      const occMV = document.getElementById('main-content').innerHTML.split(prefixCompact).length - 1;
+      mesCartes = () => [mk({ média: 'Réel Média', code: 'F712' })];
+      await renderDashJournaliste();
+      const occReel = document.getElementById('main-content').innerHTML.split(prefixCompact).length - 1;
+      return { occMV, occReel };
+    });
+    // ⚠️ Activité récente (blocActivite) est HORS garde : son code est de la PROSE (e.msg), pas un jeton à envelopper.
+    //    Ne pas l'ajouter ici — il n'y a rien à badger sans reformater les messages d'activiteRecente.
+    ok('⛔ PR10 #4 : board perso badge le code sur 3 blocs (À faire, Tes projets, Cette semaine) [' + board.occMV + ']', board.occMV >= 3);
+    ok('PR10 #4 : board perso d\'un sujet Réel → aucune enveloppe [' + board.occReel + ']', board.occReel === 0);
 
     console.log('\n' + (fails ? '\x1b[31m' + fails + ' FAIL' : '\x1b[32mTOUT VERT') + '\x1b[0m');
   } catch (e) {
