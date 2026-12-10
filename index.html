@@ -608,7 +608,9 @@ const STATUS_ORDER=['Brief / Idée','Séquencier en cours','Séquencier validé'
 const STATUTS_MONTAGE = ['Montage','Retours','Validation chef','PAD'];
 const FMT_COLORS={MAG:'#378ADD',Brand:'#EF9F27','Face Cam':'#e63946',YouTube:'#1D9E75',Desk:'#888780',Prodige:'#D4537E',Carousel:'#A78BFA',Interne:'#5A5A70'};
 const NEEDS_TOUR=['MAG','Brand','Face Cam','YouTube','Prodige'];
-// ── Source UNIQUE des formats (PR 0 : dédup des 3 listes qui existaient). Les DEUX ordres sont distincts et le
+// ── Source UNIQUE des formats de CRÉATION (PR 0 : dédup de 3 listes — la grille + les 2 selects d'idée). Une 4e
+// liste existe, le select « Format de livraison » Brand (≈ l.287), laissée EN DUR à dessein (axe Sous-format, pas
+// Format). Les DEUX ordres sont distincts et le
 // restent : FMT_GRID = ordre de la grille « Nouveau sujet » ; FMT_OPTIONS_SELECT = ordre des selects d'idée. ──
 const FMT_OPTIONS_SELECT=['MAG','Desk','Face Cam','Brand','YouTube','Carousel','Interne'];
 // La grille porte, par format : l'argument selFmt (= identité), le libellé VISIBLE, et son décor (chevron/icône).
@@ -863,6 +865,7 @@ async function loadSujets(){
         nom:pr.Client?.title?.[0]?.plain_text||'',
         code:pr.Code?.rich_text?.[0]?.plain_text||pr.Code?.text?.[0]?.plain_text||'',
         derniereLettre:pr['Dernière lettre']?.rich_text?.[0]?.plain_text||pr['Dernière lettre']?.text?.[0]?.plain_text||'',
+        média:pr['Média']?.select?.name||'Réel Média',   // colonne absente → Réel (aucun backfill clients)
         nbProjets:pr['Nb projets']?.number??0
       };
     });
@@ -1050,7 +1053,7 @@ function rebuildMapClients(){
 // non-Brand, code absent, code irrégulier ou orphelin → '' (jamais undefined, jamais d'exception).
 function nomClientDeCode(code, format){
   if(format!=='Brand' || !code) return '';
-  const codeClient=(String(code).match(/^B\d+/)||[])[0];
+  const codeClient=(String(code).match(/^B(?:MV)?\d+/)||[])[0];   // B54A → B54 ; BMV12A → BMV12 (Brand MV)
   if(!codeClient) return '';
   return mapClientsParCode.get(codeClient)||'';
 }
@@ -1111,6 +1114,7 @@ async function openNouveau(){
         nom:pr.Client?.title?.[0]?.plain_text||'',
         code:pr.Code?.rich_text?.[0]?.plain_text||pr.Code?.text?.[0]?.plain_text||'',
         derniereLettre:pr['Dernière lettre']?.rich_text?.[0]?.plain_text||pr['Dernière lettre']?.text?.[0]?.plain_text||'',
+        média:pr['Média']?.select?.name||'Réel Média',   // colonne absente → Réel (aucun backfill clients)
         nbProjets:pr['Nb projets']?.number??0
       };
     });
@@ -7433,13 +7437,15 @@ function setBrandMode(mode){
 // Parsing robuste : tout code sans chiffre est écarté (NaN). Le compteur sert de plancher
 // de secours (liste vide/indisponible) et garantit qu'on ne régresse jamais.
 function prochainNumeroBrand(listeClients, média){
+  média = média || 'Réel Média';
   let maxClients=0;
-  (listeClients||[]).forEach(cl=>{
+  // ⛔ PR 3a : on ne balaie QUE les clients du média visé. Sans ce filtre, un BMV à numéro élevé ferait sauter le
+  // compteur Brand RÉEL — fuite jumelle de celle fermée côté sujets en PR 1. Colonne Média absente → 'Réel Média'
+  // partout → tous côté Réel, liste MV vide (correct tant qu'aucun client MV n'existe).
+  (listeClients||[]).filter(cl => (cl.média||'Réel Média')===média).forEach(cl=>{
     const n=parseInt((String(cl.code||'').match(/\d+/)||[])[0],10);
     if(!isNaN(n) && n>maxClients) maxClients=n;
   });
-  // PR 1 : plancher adapté à la CLÉ-COUPLE, point. La logique Brand média-aware (liste clients filtrée, préfixe BMV)
-  // reste en PR 3 — ici `clients` n'est pas filtré et MV n'est pas créable, donc Brand Réel se comporte comme avant.
   const plancher=compteurs[cleCompteur('Brand', média)]?.dernierNumero||0;
   return Math.max(maxClients, plancher)+1;
 }
@@ -7470,8 +7476,9 @@ function prochainNumero(format, média){
 }
 
 function updateBrandCode(){
-  const nextNum=prochainNumeroBrand(clients);
-  const codeClient=`B${String(nextNum).padStart(2,'0')}`;
+  const média='Réel Média';   // PR 3b : le média choisi au picker remplacera cette constante
+  const nextNum=prochainNumeroBrand(clients, média);
+  const codeClient=`${compteurs[cleCompteur('Brand', média)]?.prefixe||'B'}${String(nextNum).padStart(2,'0')}`;
   document.getElementById('brand-code-val').textContent=codeClient;
   const sujEl=document.getElementById('brand-code-sujet');
   if(sujEl) sujEl.textContent=codeClient+'A';

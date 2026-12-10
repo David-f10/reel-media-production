@@ -43,7 +43,7 @@ const ICONE = ['Interne'];              // ⚙️ sur lui seul (Carousel : aucun
   const page = await (await browser.newContext()).newPage();
   try {
     await page.goto('http://127.0.0.1:' + port + '/');
-    await page.waitForFunction(() => typeof selFmt === 'function' && typeof openNouvelleIdee === 'function' && typeof ouvrirIdee === 'function' && document.querySelector('.fmt-grid .fmt-opt'), { timeout: 8000 });
+    await page.waitForFunction(() => typeof selFmt === 'function' && typeof openNouvelleIdee === 'function' && typeof ouvrirIdee === 'function' && typeof ficheSimpleDe === 'function' && document.querySelector('.fmt-grid .fmt-opt'), { timeout: 8000 });
 
     // ── GRILLE (statique dans la modale « Nouveau sujet ») ──
     console.log('\n\x1b[1mGrille de formats — ordre, chevrons, icône, selFmt\x1b[0m');
@@ -111,6 +111,16 @@ const ICONE = ['Interne'];              // ⚙️ sur lui seul (Carousel : aucun
     ok('G. rendu qui lève → erreur NOMMÉE visible + ZÉRO .fmt-opt (jamais une grille vide muette)',
       !garde.skip && garde.opts === 0 && garde.nomme === true);
     ok('G. après restauration, la vraie grille revient (7 formats)', !garde.skip && garde.restaure === 7);
+
+    // ── Capacité « fiche légère » (PR 2), verrouillée (PR 3a) : décision sur la métadonnée, pas sur une identité ──
+    console.log('\n\x1b[1mficheSimpleDe — capacité fiche légère, verrouillée\x1b[0m');
+    const fsd = await page.evaluate(() => ({
+      car: ficheSimpleDe('Carousel'), int: ficheSimpleDe('Interne'), mag: ficheSimpleDe('MAG'), hors: ficheSimpleDe('Prodige')
+    }));
+    ok('ficheSimpleDe(« Carousel ») = true', fsd.car === true);
+    ok('ficheSimpleDe(« Interne ») = true', fsd.int === true);
+    ok('ficheSimpleDe(« MAG ») = false', fsd.mag === false);
+    ok('ficheSimpleDe(« Prodige », hors FMT_GRID) = false (repli explicite → fiche complète)', fsd.hors === false);
 
     console.log('\n' + (fails ? '\x1b[31m' + fails + ' FAIL' : '\x1b[32mTOUT VERT') + '\x1b[0m');
   } catch (e) {
