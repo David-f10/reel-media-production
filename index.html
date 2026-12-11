@@ -102,9 +102,13 @@
       <span style="font-size:13px;font-weight:600">Notifications</span>
       <button id="mark-all-btn" onclick="markAllRead()" style="background:none;border:none;color:var(--text3);cursor:pointer;font-size:11px">Tout marquer lu</button>
     </div>
-    <div id="notif-filtre" style="display:flex;gap:6px;padding:8px 12px;border-bottom:1px solid var(--border)">
+    <div id="notif-filtre" style="display:flex;align-items:center;gap:6px;padding:8px 12px;border-bottom:1px solid var(--border);flex-wrap:wrap">
       <span id="notif-filtre-nonlues" onclick="setNotifFiltre(true)" style="cursor:pointer;font-size:11px;color:var(--text2);padding:3px 10px;border-radius:6px;background:transparent">Non lues · <span id="notif-filtre-count">0</span></span>
       <span id="notif-filtre-toutes" onclick="setNotifFiltre(false)" style="cursor:pointer;font-size:11px;color:var(--text2);padding:3px 10px;border-radius:6px;background:var(--bg3)">Toutes</span>
+      <span style="width:1px;align-self:stretch;background:var(--border);margin:0 2px"></span>
+      <span id="notif-media-tous" onclick="setNotifFiltreMedia('tous')" style="cursor:pointer;font-size:11px;color:var(--text2);padding:3px 10px;border-radius:6px;background:var(--bg3)">Tous médias</span>
+      <span id="notif-media-reel" onclick="setNotifFiltreMedia('Réel Média')" style="cursor:pointer;font-size:11px;color:var(--text2);padding:3px 10px;border-radius:6px;background:transparent"><span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#e63946;margin-right:5px"></span>Réel Média</span>
+      <span id="notif-media-mv" onclick="setNotifFiltreMedia('Maman Vogue')" style="cursor:pointer;font-size:11px;color:var(--text2);padding:3px 10px;border-radius:6px;background:transparent"><span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#CEA03C;margin-right:5px"></span>Maman Vogue</span>
     </div>
     <div id="notif-list" style="overflow-y:auto;max-height:400px;padding:6px 0">
       <div style="padding:20px;text-align:center;color:var(--text3);font-size:12px">Chargement...</div>
@@ -219,8 +223,6 @@
       <button class="vtab" id="tab-liste" onclick="appSetVue('liste')">☰ Liste</button>
       <button class="vtab" id="tab-calendrier" onclick="appSetVue('calendrier')">📅 Calendrier</button>
     </div>
-    <!-- Pastille de filtre actif (média + format courants) — LECTURE SEULE, pas un bouton ; l'action « relâcher » reste sb-tout -->
-    <span id="filtre-actif" style="display:none"></span>
     <!-- Filtres Production (bandeau horizontal sous les onglets) -->
     <div id="sb-filters">
       <button class="sb-filter active" onclick="appFilter(null,null,this)"><span class="sb-dot" style="background:var(--text3)"></span>Tous</button>
@@ -1837,7 +1839,7 @@ function _lotMarque(sig){
   _lotNotifs.add(sig); return true;
 }
 // Envoi BRUT à UN destinataire (ancien corps de createNotif, inchangé). Retour = succès réseau (true/false).
-async function _envoyer(type, sujetId, sujetCode, sujetTitre, destinataire, auteur, message) {
+async function _envoyer(type, sujetId, sujetCode, sujetTitre, destinataire, auteur, message, média) {
   console.log('Envoi notif:', {type, destinataire, auteur, message});
   try {
     // /.netlify/functions/notify crée la page Notion ET déclenche le push Web aux devices abonnés.
@@ -1845,7 +1847,7 @@ async function _envoyer(type, sujetId, sujetCode, sujetTitre, destinataire, aute
       method: 'POST',
       // Identité membre (2/3b-2) : notify exige désormais un appelant identifié (ou un jeton review).
       headers: {'Content-Type': 'application/json', 'x-rm-id': (currentUser&&currentUser.id)||'', 'x-rm-code': localStorage.getItem('rm-code')||''},
-      body: JSON.stringify({type, sujetId, sujetCode, sujetTitre, destinataire, auteur, message})
+      body: JSON.stringify({type, sujetId, sujetCode, sujetTitre, destinataire, auteur, message, média})
     });
     const data = await res.json().catch(() => ({}));
     if(!res.ok || !data.ok) throw new Error(data.error || 'HTTP ' + res.status);
@@ -1856,18 +1858,20 @@ async function _envoyer(type, sujetId, sujetCode, sujetTitre, destinataire, aute
     return false;
   }
 }
-async function createNotif(type, sujetId, sujetCode, sujetTitre, destinataire, auteur, message) {
+async function createNotif(type, sujetId, sujetCode, sujetTitre, destinataire, auteur, message, média='Réel Média') {
+  // média = média de la DONNÉE, passé par l'appelant (son objet en main). Défaut 'Réel Média' (idées/tâches sans
+  // média, voir appels). ⛔ le banc STATIQUE mv-affichage exige qu'un média soit passé à CHAQUE createNotif.
   // 1) DESTINATAIRE PRINCIPAL — comportement ET retour INCHANGÉS (notifierVersion:… lit ce retour pour sent++).
   let primaire = false;
   if(!destinataire || destinataire === auteur) console.log('Notif annulée:', {destinataire, auteur});
-  else primaire = await _envoyer(type, sujetId, sujetCode, sujetTitre, destinataire, auteur, message);
+  else primaire = await _envoyer(type, sujetId, sujetCode, sujetTitre, destinataire, auteur, message, média);
   // 2) FAN-OUT aux porteurs — INDÉPENDANT du court-circuit ci-dessus (un envoi à l'auteur ne doit pas les priver).
   for(const p of membresToutesNotifs()){
     if(p === auteur) continue;                           // l'auteur ne se notifie jamais
     const sig = type+'|'+sujetId+'|'+auteur+'|'+(message||'')+'|'+p;
     if(p === destinataire){ _lotMarque(sig); continue; } // déjà servi comme destinataire principal (marque, pas de doublon)
     if(!_lotMarque(sig)) continue;                       // déjà couvert dans ce lot (boucle multi-destinataires)
-    await _envoyer(type, sujetId, sujetCode, sujetTitre, p, auteur, message);
+    await _envoyer(type, sujetId, sujetCode, sujetTitre, p, auteur, message, média);
   }
   return primaire;                                       // ⛔ EXACTEMENT le sort du DESTINATAIRE PRINCIPAL
 }
@@ -1908,7 +1912,7 @@ async function notifierVersion(type, sujetId, sujet, auteur, message, {version=n
   let sent = 0;
   await avecLotNotifs(async () => {
     for(const d of dests){
-      if(await createNotif(type, sujetId, sujet?.code||'', sujet?.titre||'', d, auteur, message)) sent++;
+      if(await createNotif(type, sujetId, sujet?.code||'', sujet?.titre||'', d, auteur, message, sujet?.média)) sent++;
     }
   });
   return { tried: dests.size, sent };
@@ -2045,6 +2049,7 @@ function sendBrowserNotif(titre, body, sujetId) {
 let _notifPages = 1;
 let _notifHasMore = false;
 let _notifFiltreNonLues = false; // bascule cloche : false = « Toutes » (défaut). Variable module, JAMAIS le DOM.
+let _notifFiltreMedia = 'tous';  // axe MÉDIA, ORTHOGONAL à l'axe LU : 'tous' | 'Réel Média' | 'Maman Vogue'. Appliqué à la requête.
 let _notifNonLuesCount = 0;      // compteur non-lues réutilisé du badge (posé par majBadgeNotifs) — aucune requête dédiée
 
 // Badge non-lues EXACT partout (même panneau fermé, même au-delà de 20) : requête filtrée dédiée, plafond « 20+ ».
@@ -2080,13 +2085,14 @@ async function loadNotifs() {
     _notifHasMore = false;
     for(let p = 0; p < _notifPages; p++) {
       const filtreBase = {property:'Destinataire', rich_text:{equals: currentUser.nom}};
+      // Deux axes ORTHOGONAUX appliqués À LA REQUÊTE (jamais un filtrage après chargement → pagination juste) :
+      // LU (Non lues = Lu:false) et MÉDIA. ⛔ Réel = Média VIDE **ou** 'Réel Média' (les 3387 existantes sont à vide).
+      const clauses = [filtreBase];
+      if(_notifFiltreNonLues) clauses.push({property:'Lu', checkbox:{equals: false}});
+      if(_notifFiltreMedia === 'Maman Vogue') clauses.push({property:'Média', select:{equals:'Maman Vogue'}});
+      else if(_notifFiltreMedia === 'Réel Média') clauses.push({or:[{property:'Média', select:{is_empty:true}}, {property:'Média', select:{equals:'Réel Média'}}]});
       const q = {
-        // Filtre « Non lues » appliqué À LA REQUÊTE (clause Lu=false en `and`, même motif que
-        // majBadgeNotifs) : Notion ne renvoie que les non-lues, anciennes incluses — jamais un
-        // filtrage après chargement. La pagination porte donc sur l'ensemble filtré.
-        filter: _notifFiltreNonLues
-          ? {and:[filtreBase, {property:'Lu', checkbox:{equals: false}}]}
-          : filtreBase,
+        filter: clauses.length > 1 ? {and: clauses} : clauses[0],
         sorts: [{timestamp:'created_time', direction:'descending'}],
         page_size: 20
       };
@@ -2113,11 +2119,20 @@ async function loadNotifs() {
       const lu = pr.Lu?.checkbox || false;
       const date = new Date(n.created_time).toLocaleString('fr-FR',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
       const icon = NOTIF_ICONS[type] || '🔔';
-      return `<div class="notif-item ${lu?'':'unread'}" onclick="clickNotif('${n.id}','${sujetId}',${lu},'${type}')">
+      // Média : absent → Réel (les 3387 existantes à vide, VOULU, pas de backfill). Liste MÊLÉE, ordre du temps :
+      // seule la COULEUR distingue. ⛔ #16403D = SURFACE ; #CEA03C = texte/liseré. Ligne MV stylée INLINE (views.css
+      // hors périmètre) ; ligne Réel = INCHANGÉE (mordant #5). Lue MV = même style, opacité réduite.
+      const média = pr['Média']?.select?.name || 'Réel Média';
+      const mv = média === 'Maman Vogue';
+      const styleMV = mv ? ` style="background:rgba(22,64,61,0.38);border:1px solid rgba(206,160,60,0.22);border-left:3px solid #CEA03C${lu?';opacity:0.6':''}"` : '';
+      const codeHtml = mv
+        ? `<span style="color:#CEA03C">${code}</span> <span style="background:rgba(206,160,60,0.16);color:#CEA03C;font-size:9px;font-weight:700;padding:1px 5px;border-radius:4px">MV</span>`
+        : code;
+      return `<div class="notif-item ${lu?'':'unread'}"${styleMV} onclick="clickNotif('${n.id}','${sujetId}',${lu},'${type}')">
         <div class="notif-icon">${icon}</div>
         <div class="notif-content">
           <div class="notif-msg">${msg}</div>
-          <div class="notif-sub">${code}${titre?' · '+titre.substring(0,30)+(titre.length>30?'...':''):''} · ${date}</div>
+          <div class="notif-sub">${codeHtml}${titre?' · '+titre.substring(0,30)+(titre.length>30?'...':''):''} · ${date}</div>
         </div>
         ${lu?`<button onclick="marquerNonLu(event,'${n.id}')" title="Marquer comme non lu" style="flex-shrink:0;align-self:center;white-space:nowrap;background:rgba(55,138,221,0.12);border:1px solid rgba(55,138,221,0.35);color:#378ADD;cursor:pointer;font-size:11px;padding:4px 10px;line-height:1;border-radius:6px">⟲ Non lu</button>`:''}
       </div>`;
@@ -2142,12 +2157,23 @@ function setNotifFiltre(nonLues) {
   majFiltreUI();
   loadNotifs();
 }
+// Axe MÉDIA, orthogonal à l'axe LU. Même mécanique : état module, _notifPages=1, filtre À LA REQUÊTE, re-render.
+function setNotifFiltreMedia(m) {
+  if(_notifFiltreMedia === m) return;
+  _notifFiltreMedia = m;
+  _notifPages = 1;
+  majFiltreUI();
+  loadNotifs();
+}
 // Reflète l'onglet actif (fond légèrement élevé) + le compteur (même plafond « 20+ » que le badge).
 function majFiltreUI() {
   const bN = document.getElementById('notif-filtre-nonlues');
   const bT = document.getElementById('notif-filtre-toutes');
   if(bN) bN.style.background = _notifFiltreNonLues ? 'var(--bg3)' : 'transparent';
   if(bT) bT.style.background = _notifFiltreNonLues ? 'transparent' : 'var(--bg3)';
+  // Axe MÉDIA : pastille active = fond élevé (même idiome que l'axe LU).
+  const bMedia = {tous:'notif-media-tous', 'Réel Média':'notif-media-reel', 'Maman Vogue':'notif-media-mv'};
+  Object.entries(bMedia).forEach(([k, id]) => { const e = document.getElementById(id); if(e) e.style.background = (_notifFiltreMedia === k) ? 'var(--bg3)' : 'transparent'; });
   const c = document.getElementById('notif-filtre-count');
   if(c) c.textContent = _notifNonLuesCount > 20 ? '20+' : _notifNonLuesCount;
 }
@@ -3450,7 +3476,7 @@ async function creerDeclinaison(parentId, formatDecli='Desk'){
     const auteur = currentUser?.nom || '';
     if(parent.journaliste && parent.journaliste !== auteur) {
       await avecLotNotifs(async () => { await createNotif('nouveau_sujet', newPage.id, codeVal, titreDecli, parent.journaliste, auteur,
-        `${auteur} a créé une déclinaison ${formatDecli} : ${codeVal} — ${titreDecli}`); });
+        `${auteur} a créé une déclinaison ${formatDecli} : ${codeVal} — ${titreDecli}`, parent.média); });
       loadNotifs();
     }
   } catch(e) { toast('Erreur : '+e.message,'err'); }
@@ -3620,7 +3646,7 @@ async function attacherAdaptation(rid, sid, ver, reformulation, tc){
       const n = (chk.version||'V1').replace('V','');
       const monteurDest = (s && (s['monteur'+n] || s.monteur)) || '';
       if(monteurDest && monteurDest !== currentUser.nom)
-        await avecLotNotifs(async () => { await createNotif('clarification', sid, s?.code||'', s?.titre||'', monteurDest, currentUser.nom, `${currentUser.nom} a clarifié le retour que tu attendais sur ${s?.code||''}`); });
+        await avecLotNotifs(async () => { await createNotif('clarification', sid, s?.code||'', s?.titre||'', monteurDest, currentUser.nom, `${currentUser.nom} a clarifié le retour que tu attendais sur ${s?.code||''}`, s?.média); });
       loadNotifs();
     }
     return {ok:true};
@@ -3684,7 +3710,7 @@ async function demanderClarification(retourId, sujetId, version){
     await api('/pages/'+retourId,'PATCH',{properties:{'Statut':{select:{name:'Clarification'}}}});
     const chefDest = (s?.chef) || chefParDefaut();
     if(chefDest && chefDest !== currentUser.nom)
-      await avecLotNotifs(async () => { await createNotif('clarification', sujetId, s?.code||'', s?.titre||'', chefDest, currentUser.nom, `${currentUser.nom} demande une clarification sur ${s?.code||''} — ${(chk.desc||'').slice(0,60)}`); });
+      await avecLotNotifs(async () => { await createNotif('clarification', sujetId, s?.code||'', s?.titre||'', chefDest, currentUser.nom, `${currentUser.nom} demande une clarification sur ${s?.code||''} — ${(chk.desc||'').slice(0,60)}`, s?.média); });
     toast('Clarification demandée à '+chefDest,'ok');
     loadRetours(sujetId); if(version) loadPlayerRetours(sujetId,version); loadNotifs();
   }catch(e){ toast('Erreur : '+e.message,'err'); }
@@ -4472,7 +4498,7 @@ async function updateVersionUrl(versionId, sujetId, url, versionNum, el) {
     // Notif au chef
     if(s && s.chef && currentUser && s.chef !== currentUser.nom) {
       await createNotif(`v${(versionNum||'V1').replace('V','')}_deposee`, sujetId, s.code, s.titre, s.chef, currentUser.nom,
-        `${currentUser.nom} a déposé un lien de montage sur ${s.code} — ${s.titre}`);
+        `${currentUser.nom} a déposé un lien de montage sur ${s.code} — ${s.titre}`, s.média);
       loadNotifs();
     }
     // Notif aux contacts Brand (1er + 2e), dédupliqués. dejaNotifies = auteur + chef + journaliste
@@ -4481,7 +4507,7 @@ async function updateVersionUrl(versionId, sujetId, url, versionNum, el) {
       const deja = new Set([currentUser.nom, s.chef, s.journaliste]);
       for(const c of contactsBrandANotifier(s, deja)) {
         await createNotif(`v${(versionNum||'V1').replace('V','')}_deposee`, sujetId, s.code, s.titre, c, currentUser.nom,
-          `${currentUser.nom} a déposé un lien de montage sur ${s.code} — ${s.titre}`);
+          `${currentUser.nom} a déposé un lien de montage sur ${s.code} — ${s.titre}`, s.média);
       }
       loadNotifs();
     }
@@ -4946,14 +4972,14 @@ async function _validerEditoRM(id, opts={}) {
   await avecLotNotifs(async () => {
   if(s.journaliste && s.journaliste !== auteur) {
     await createNotif('nouveau_sujet', id, s.code, s.titre, s.journaliste, auteur,
-      `${auteur} a validé le séquencier côté Réel Média — ${s.code} · ${s.titre}`);
+      `${auteur} a validé le séquencier côté Réel Média — ${s.code} · ${s.titre}`, s.média);
     loadNotifs();
   }
   // Contacts Brand (1er + 2e), dédup. dejaNotifies = auteur seul (exclusion historique préservée).
   if(s.format==='Brand') {
     for(const c of contactsBrandANotifier(s, new Set([auteur]))) {
       await createNotif('validation', id, s.code, s.titre, c, auteur,
-        `Édito validé sur le séquencier de ${s.code}, à toi de valider`);
+        `Édito validé sur le séquencier de ${s.code}, à toi de valider`, s.média);
     }
     loadNotifs();
   }
@@ -5047,12 +5073,12 @@ async function toggleValidationWording(id, type) {
         // Brand : prochain acteur = validation client → prévenir les contacts Brand (1er + 2e).
         for(const c of contactsBrandANotifier(s, new Set([auteur]))) {
           await createNotif('validation', id, s.code, s.titre, c, auteur,
-            `Wording validé côté Réel Média sur ${s.code}, à toi de valider`);
+            `Wording validé côté Réel Média sur ${s.code}, à toi de valider`, s.média);
         }
       } else if(s.journaliste && s.journaliste !== auteur) {
         // Non-Brand : l'édito est l'étape FINALE → prochain acteur = celui qui publie (le journaliste).
         await createNotif('validation', id, s.code, s.titre, s.journaliste, auteur,
-          `Wording validé sur ${s.code} — prêt à publier`);
+          `Wording validé sur ${s.code} — prêt à publier`, s.média);
       }
       loadNotifs();
       });
@@ -5068,7 +5094,7 @@ async function toggleValidationWording(id, type) {
     s.validationWordingBrand = newVal;
     if(newVal && s.journaliste && s.journaliste !== auteur) {
       await avecLotNotifs(async () => { await createNotif('validation', id, s.code, s.titre, s.journaliste, auteur,
-        `Le wording de ${s.code} est validé, prêt à publier`); });
+        `Le wording de ${s.code} est validé, prêt à publier`, s.média); });
     }
     loadNotifs();
     refreshUI(id);
@@ -5091,7 +5117,7 @@ async function _validerWordingBrandAvecContact(id, contact) {
   s.validationWordingBrand = true;
   if(s.journaliste && s.journaliste !== auteur) {
     await avecLotNotifs(async () => { await createNotif('validation', id, s.code, s.titre, s.journaliste, auteur,
-      `Le wording de ${s.code} est validé, prêt à publier`); });
+      `Le wording de ${s.code} est validé, prêt à publier`, s.média); });
   }
   loadNotifs();
   refreshUI(id);
@@ -5136,14 +5162,14 @@ async function toggleValidationSeq(id, type) {
       // Notif au journaliste
       if(s.journaliste && s.journaliste !== auteur) {
         await createNotif('nouveau_sujet', id, s.code, s.titre, s.journaliste, auteur,
-          `✅ Séquencier validé client — ${s.code} · ${s.titre} · Tournage peut démarrer !`);
+          `✅ Séquencier validé client — ${s.code} · ${s.titre} · Tournage peut démarrer !`, s.média);
         loadNotifs();
       }
       // Contacts Brand (1er + 2e), dédup. dejaNotifies = auteur seul (exclusion historique préservée).
       if(s.format==='Brand') {
         for(const c of contactsBrandANotifier(s, new Set([auteur]))) {
           await createNotif('validation', id, s.code, s.titre, c, auteur,
-            `Le client a validé le séquencier de ${s.code}`);
+            `Le client a validé le séquencier de ${s.code}`, s.média);
         }
         loadNotifs();
       }
@@ -5158,7 +5184,7 @@ async function toggleValidationSeq(id, type) {
       // Notif au journaliste que le chef a validé
       if(s.journaliste && s.journaliste !== auteur) {
         await avecLotNotifs(async () => { await createNotif('nouveau_sujet', id, s.code, s.titre, s.journaliste, auteur,
-          `${auteur} a validé le séquencier de ${s.code} — ${s.titre}`); });
+          `${auteur} a validé le séquencier de ${s.code} — ${s.titre}`, s.média); });
         loadNotifs();
       }
     }
@@ -5892,12 +5918,12 @@ async function postComment(sujetId) {
       const chefDest = s.chef || chefParDefaut();
       await avecLotNotifs(async () => {
       if(chefDest && chefDest !== currentUser.nom)
-        await createNotif('commentaire', sujetId, s.code, s.titre, chefDest, currentUser.nom, msg);
+        await createNotif('commentaire', sujetId, s.code, s.titre, chefDest, currentUser.nom, msg, s.média);
       if(s.journaliste && s.journaliste !== currentUser.nom && s.journaliste !== chefDest)
-        await createNotif('commentaire', sujetId, s.code, s.titre, s.journaliste, currentUser.nom, msg);
+        await createNotif('commentaire', sujetId, s.code, s.titre, s.journaliste, currentUser.nom, msg, s.média);
       // Contacts Brand (1er + 2e), dédup. dejaNotifies = auteur + chefDest + journaliste (identique à l'existant).
       for(const c of contactsBrandANotifier(s, new Set([currentUser.nom, chefDest, s.journaliste])))
-        await createNotif('commentaire', sujetId, s.code, s.titre, c, currentUser.nom, msg);
+        await createNotif('commentaire', sujetId, s.code, s.titre, c, currentUser.nom, msg, s.média);
       });
       loadNotifs();
     }
@@ -7165,7 +7191,7 @@ async function autoStatut(id, field, value){
   // Notif directe au chef quand séquencier déposé
   if(field==='Lien sequencier' && value && s.chef && currentUser && s.chef !== currentUser?.nom) {
     await avecLotNotifs(async () => { await createNotif('nouveau_sujet', id, s.code, s.titre, s.chef, currentUser.nom,
-      `${currentUser.nom} a déposé le séquencier de ${s.code} — ${s.titre}`); });
+      `${currentUser.nom} a déposé le séquencier de ${s.code} — ${s.titre}`, s.média); });
     loadNotifs();
   }
   else if(field==='Séquencier validé' && value===true && cur < statutIndex('En tournage'))
@@ -7407,13 +7433,13 @@ async function onLienBlur(input, id, v){
     await avecLotNotifs(async () => {
     if(s && s.chef) {
       await createNotif(`v${v}_deposee`, id, s.code, s.titre, s.chef, auteur,
-        `${auteur} a déposé la V${v} de ${s.code} — ${s.titre}`);
+        `${auteur} a déposé la V${v} de ${s.code} — ${s.titre}`, s.média);
       loadNotifs();
     }
     // Notif au contact Brand (carte Brand uniquement ; dédup vs auteur/chef/journaliste ; silencieux si vide)
     if(s && s.format==='Brand' && s.contactBrand && s.contactBrand !== auteur && s.contactBrand !== s.chef && s.contactBrand !== s.journaliste) {
       await createNotif(`v${v}_deposee`, id, s.code, s.titre, s.contactBrand, auteur,
-        `${auteur} a déposé la V${v} de ${s.code} — ${s.titre}`);
+        `${auteur} a déposé la V${v} de ${s.code} — ${s.titre}`, s.média);
       loadNotifs();
     }
     });
@@ -7664,7 +7690,7 @@ async function createSujet(){
       // Notif au journaliste
       const auteurBrand = currentUser?.nom || 'Inconnu';
       if(journ) await avecLotNotifs(async () => { await createNotif('nouveau_sujet', newPageBrand.id, codeVal, titre, journ, auteurBrand,
-        `${auteurBrand} t'a assigné un nouveau sujet : ${codeVal} — ${titre}`); });
+        `${auteurBrand} t'a assigné un nouveau sujet : ${codeVal} — ${titre}`, activeMedia); });
       // Ajouter nouveau client dans DB_CLIENTS_BRAND
       const nomClient=document.getElementById('brand-nom-client').value.trim()||titre;
       await api('/pages','POST',{parent:{database_id:DB_CLIENTS_BRAND},properties:{
@@ -7697,7 +7723,7 @@ async function createSujet(){
       // Notif au journaliste
       const auteurDecli = currentUser?.nom || 'Inconnu';
       if(journ) await avecLotNotifs(async () => { await createNotif('nouveau_sujet', newPageDecli.id, codeVal, titre, journ, auteurDecli,
-        `${auteurDecli} t'a assigné un nouveau sujet : ${codeVal} — ${titre}`); });
+        `${auteurDecli} t'a assigné un nouveau sujet : ${codeVal} — ${titre}`, activeMedia); });
       // Mettre à jour le client dans DB_CLIENTS_BRAND
       await api(`/pages/${client.id}`,'PATCH',{properties:{
         'Dernière lettre':{rich_text:[{text:{content:prochainLettre}}]},
@@ -7743,7 +7769,7 @@ async function createSujet(){
     const auteurNom = currentUser?.nom || 'Inconnu';
     if(journ) {
       await avecLotNotifs(async () => { await createNotif('nouveau_sujet', pageId, codeVal, titre, journ, auteurNom,
-        `${auteurNom} t'a assigné un nouveau sujet : ${codeVal} — ${titre}`); });
+        `${auteurNom} t'a assigné un nouveau sujet : ${codeVal} — ${titre}`, activeMedia); });
     }
   }
     closeOv('ov-new');
@@ -8739,7 +8765,7 @@ async function validerIdee(id) {
       // Notif au journaliste
       if(i.proposePar && currentUser && i.proposePar !== currentUser.nom) {
         await avecLotNotifs(async () => { await createNotif('nouveau_sujet', id, '', i.titre, i.proposePar, currentUser.nom,
-          `${currentUser.nom} a validé ton idée : ${i.titre}`); });
+          `${currentUser.nom} a validé ton idée : ${i.titre}`, 'Réel Média' /* idée: Réel par nature (une idée ne porte pas de média) */); });
         loadNotifs();
       }
     }
@@ -8763,7 +8789,7 @@ async function declinerIdee(id) {
       // Notif au journaliste
       if(i.proposePar && currentUser && i.proposePar !== currentUser.nom) {
         await avecLotNotifs(async () => { await createNotif('retour', id, '', i.titre, i.proposePar, currentUser.nom,
-          `${currentUser.nom} a décliné ton idée : ${i.titre}${raison?' — '+raison:''}`); });
+          `${currentUser.nom} a décliné ton idée : ${i.titre}${raison?' — '+raison:''}`, 'Réel Média' /* idée: Réel par nature */); });
         loadNotifs();
       }
     }
@@ -8810,7 +8836,7 @@ async function demarrerIdee(id) {
     // Notif au journaliste
     if(idee.proposePar && currentUser && idee.proposePar !== currentUser.nom) {
       await avecLotNotifs(async () => { await createNotif('nouveau_sujet', newPage.id, codeVal, idee.titre, idee.proposePar, currentUser.nom,
-        `${currentUser.nom} a démarré ton idée en production : ${codeVal} — ${idee.titre}`); });
+        `${currentUser.nom} a démarré ton idée en production : ${codeVal} — ${idee.titre}`, 'Réel Média' /* idée démarrée: Réel par nature (cf. demarrerIdee PR 3b) */); });
     }
     toast(`🚀 Sujet ${codeVal} créé en production !`,'ok');
     renderIdees();
@@ -9316,7 +9342,7 @@ async function creerTachePerso() {
     await api('/pages', 'POST', {parent: {database_id: DB_TACHES}, properties: props});
     // Notif d'assignation → la personne assignée (createNotif ignore l'auto-notif si assigné == créateur).
     await avecLotNotifs(async () => { await createNotif('assignation', carte?.id || '', carte?.code || '', carte?.titre || '', assigne, currentUser.nom,
-      `${currentUser.nom} t'a assigné une tâche : ${titre}`); });
+      `${currentUser.nom} t'a assigné une tâche : ${titre}`, carte?.média); });
     toast('✓ Tâche créée', 'ok');
     document.getElementById('ov-nouvelle-tache')?.remove();
     _tacheCarteChoisie = null;
@@ -9336,7 +9362,7 @@ async function terminerTache(event, id) {
     await api('/pages/' + id, 'PATCH', {properties: {'Statut': {select: {name: 'Fait'}}}});
     t.statut = 'Fait';
     await avecLotNotifs(async () => { await createNotif('achevement', t.sujetLie || '', t.sujetCode || '', t.sujetTitre || '', t.creePar, currentUser.nom,
-      `${currentUser.nom} a terminé la tâche : ${t.titre}`); });
+      `${currentUser.nom} a terminé la tâche : ${t.titre}`, 'Réel Média' /* tâche achevée: t ne porte pas de média en main */); });
     document.getElementById('ov-tache-detail')?.remove(); // si finalisée depuis la fiche, on la ferme
     updateBadgeTaches();
     renderTachesPerso();
@@ -9541,7 +9567,7 @@ async function enregistrerTache(id) {
     if (assigneChange) {
       // Même formulation que creerTachePerso ; createNotif ignore l'auto-notif si assigné == moi.
       await avecLotNotifs(async () => { await createNotif('assignation', carte?.id || '', carte?.code || '', carte?.titre || '', assigne, currentUser.nom,
-        `${currentUser.nom} t'a assigné une tâche : ${titre}`); });
+        `${currentUser.nom} t'a assigné une tâche : ${titre}`, carte?.média); });
     }
     toast('✓ Tâche mise à jour', 'ok');
     document.getElementById('ov-tache-detail')?.remove();
@@ -10089,21 +10115,6 @@ function appFilter(t, v, el, media) {
 function majToutAfficher() {
   const b = document.getElementById('sb-tout');
   if(b) b.style.display = (curFilter && curFilter.format && curFilter.etat) ? '' : 'none';
-  renderFiltreActif();
-}
-// Pastille de filtre actif (média + format) — LECTURE SEULE. Peinte à chaque changement de filtre : majToutAfficher est
-// le SEUL choke point (appFilter + appFilterTout écrivent curFilter, tous deux l'appellent). ⛔ <span>, pas de
-// cursor/survol, non focusable : elle INFORME, n'agit pas (l'action « tout relâcher » reste sb-tout).
-function renderFiltreActif() {
-  const el = document.getElementById('filtre-actif');
-  if(!el) return;
-  const f = curFilter || {};
-  if(!f.media || !f.format) { el.style.display = 'none'; el.innerHTML = ''; return; }
-  const n = sujets.filter(filtreCourant).length;
-  const mv = f.media === 'Maman Vogue';
-  // #16403D = SURFACE ; #CEA03C = texte/bordure/point. Pastille Réel = neutre (tokens app).
-  el.style.cssText = `display:inline-flex;align-items:center;gap:7px;margin:0 0 0 4px;padding:3px 10px;border-radius:999px;font-size:11px;background:${mv?'#16403D':'var(--bg2)'};border:1px solid ${mv?'rgba(206,160,60,0.35)':'var(--border)'};color:${mv?'#CEA03C':'var(--text2)'}`;
-  el.innerHTML = `<span style="width:7px;height:7px;border-radius:50%;background:${mv?'#CEA03C':(FMT_COLORS[f.format]||'#888')}"></span><span>${f.media} · ${f.format}</span><span style="color:${mv?'#9aa8a4':'var(--text3)'}">· ${n} carte${n>1?'s':''}</span>`;
 }
 function appFilterTout() {
   curFilter = {format:null, media:null, etat:null};

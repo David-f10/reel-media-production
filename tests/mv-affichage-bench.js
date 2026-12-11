@@ -22,10 +22,10 @@
 //   #5 (préservation) carte Réel inchangée. Rouge sur main : #1, #3, #4.
 //
 // PR 10b — reste de l'écart visuel (présentation pure) :
-//   #1 barre rend le bloc MV teinté (fond + bordure or), section Réel sans bloc ; #2 pastille de filtre actif nomme
-//   média+format, en LECTURE SEULE (<span>, ni onclick/cursor/tabindex ; l'action « relâcher » reste sb-tout) ;
+//   #1 barre rend le bloc MV teinté (fond + bordure or), section Réel sans bloc ;
 //   #3 carte MV → pastille format + avatar verts, carte Réel non ; #4 média+format MV sans carte → message MV +
 //   accent or (idiome .empty, accent MV uniquement) ; #5 (préservation) carte Réel + vide Réel inchangés.
+//   (#2, la pastille de filtre actif, a été RETIRÉE en PR 11 — elle répétait la barre à deux sections.)
 //   Rouge sur main : #1, #2, #3, #4. codeAvecMedia NON touchée → G5 et ses gardes restent verts.
 
 const { chromium } = require('playwright');
@@ -49,6 +49,42 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
   const port = await new Promise((r) => srv.listen(0, '127.0.0.1', () => r(srv.address().port)));
   const page = await (await browser.newContext()).newPage();
   try {
+    // ── GARDE STATIQUE (node, pas le DOM) — PR 11 : CHAQUE appel createNotif passe un média ──
+    // 30 sites d'appel = 30 occasions d'en oublier un (aujourd'hui ou dans six mois). On lit index.html et on vérifie
+    // que chaque createNotif(...) a 8 arguments (le 8e = média). Un 31e site ajouté sans média → 7 args → rouge.
+    // Survit à l'OUBLI, pas seulement à la régression. (La donnée absente → Réel ; ici on garde le CÂBLAGE.)
+    {
+      const src = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+      const findClose = (s, open) => { const st = ['(']; let i = open + 1; while (i < s.length && st.length) { const c = s[i], t = st[st.length - 1];
+        if (t === "'" || t === '"') { if (c === '\\') { i += 2; continue; } if (c === t) st.pop(); i++; continue; }
+        if (t === '`') { if (c === '\\') { i += 2; continue; } if (c === '`') { st.pop(); i++; continue; } if (c === '$' && s[i + 1] === '{') { st.push('${'); i += 2; continue; } i++; continue; }
+        if (c === "'" || c === '"' || c === '`') { st.push(c); i++; continue; }
+        if (c === '(' || c === '[' || c === '{') { st.push(c); i++; continue; }
+        if (c === ')') { st.pop(); if (!st.length) return i; i++; continue; }
+        if (c === ']' || c === '}') { st.pop(); i++; continue; }
+        i++; } return -1; };
+      const argCount = (s, open, close) => { const st = ['(']; let i = open + 1, commas = 0, nonSpace = false;
+        while (i < close) { const c = s[i], t = st[st.length - 1];
+          if (t === "'" || t === '"') { if (c === '\\') { i += 2; continue; } if (c === t) st.pop(); i++; continue; }
+          if (t === '`') { if (c === '\\') { i += 2; continue; } if (c === '`') { st.pop(); i++; continue; } if (c === '$' && s[i + 1] === '{') { st.push('${'); i += 2; continue; } i++; continue; }
+          if (c === "'" || c === '"' || c === '`') { st.push(c); nonSpace = true; i++; continue; }
+          if (c === '(' || c === '[' || c === '{') { st.push(c); nonSpace = true; i++; continue; }
+          if (c === ')' || c === ']' || c === '}') { st.pop(); i++; continue; }
+          if (c === ',' && st.length === 1) { commas++; i++; continue; }
+          if (!/\s/.test(c)) nonSpace = true;
+          i++; }
+        return nonSpace ? commas + 1 : 0; };
+      const re = /createNotif\(/g; let m; const bad = []; let n = 0;
+      while ((m = re.exec(src))) { if (/function\s+$/.test(src.slice(Math.max(0, m.index - 15), m.index))) continue; // la définition
+        const open = m.index + m[0].length - 1, close = findClose(src, open); const a = argCount(src, open, close); n++;
+        if (a !== 8) bad.push(src.slice(0, m.index).split('\n').length + ':' + a + 'args'); }
+      ok('⛔ STATIQUE : les ' + n + ' appels createNotif passent un média (8 args) [' + (bad.length ? bad.join(' ') : 'ok') + ']', n > 0 && bad.length === 0);
+      // notify.js : écrit la propriété Média + compose le titre du push depuis le média (pas « Réel Média » en dur).
+      const nj = fs.readFileSync(path.join(ROOT, 'netlify/functions/notify.js'), 'utf8');
+      ok('⛔ STATIQUE notify.js : écrit la propriété Média sur la notif', /'Média':\s*\{\s*select:\s*\{\s*name:\s*String\(média/.test(nj));
+      ok('⛔ STATIQUE notify.js : titre du push dérivé du média (pas « Réel Média » en dur)', /`\$\{sujetCode\} — \$\{média\}`/.test(nj) && !/`\$\{sujetCode\} — Réel Média`/.test(nj));
+    }
+
     await page.goto('http://127.0.0.1:' + port + '/');
     await page.waitForFunction(() => typeof matchFiltre === 'function' && typeof cardHTML === 'function', { timeout: 8000 });
 
@@ -202,13 +238,6 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
       sujets = [{ id: 'r1', format: 'Face Cam', média: 'Réel Média', code: 'F701' }];
       renderSidebarCats(); const sbReel = document.getElementById('sb-cats').innerHTML;
 
-      // #2 — pastille de filtre actif (lecture seule)
-      if (!document.getElementById('filtre-actif')) { const s = document.createElement('span'); s.id = 'filtre-actif'; document.body.appendChild(s); }
-      sujets = [{ id: 'd1', format: 'Desk', média: 'Maman Vogue', code: 'DMV1', statut: 'Montage' }];
-      curFilter = { format: 'Desk', media: 'Maman Vogue', etat: null };
-      if (typeof renderFiltreActif === 'function') renderFiltreActif(); // absente sur main → pastille vide → #2 rouge proprement, sans throw
-      const pill = document.getElementById('filtre-actif');
-
       // #3 — carte MV : pastille format verte + avatar vert ; carte Réel : non
       const base = { titre: 't', statut: 'Montage', priorite: '', journaliste: 'Alex', sousFormat: '', abandonne: false, retoursOuverts: 0, lien1: '' };
       const cmv = cardHTML(Object.assign({ id: 'm', code: 'FMV1', format: 'Face Cam', média: 'Maman Vogue' }, base));
@@ -227,8 +256,6 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
       return {
         sbBlocMV: /background:rgba\(22,64,61,0\.45\)/.test(sbMV) && /rgba\(206,160,60,0\.18\)/.test(sbMV),
         sbBlocReelAbsent: !/background:rgba\(22,64,61,0\.45\)/.test(sbReel),
-        pillNomme: /Maman Vogue/.test(pill.textContent) && /Desk/.test(pill.textContent),
-        pillLectureSeule: pill.tagName === 'SPAN' && !pill.hasAttribute('tabindex') && !/onclick/i.test(pill.outerHTML) && !/cursor\s*:\s*pointer/i.test(pill.getAttribute('style') || ''),
         cmvFmt: fmtBloc.test(cmv), cmvAv: avMV.test(cmv),
         creelFmt: !fmtBloc.test(creel), creelAv: !avMV.test(creel),
         videMVmsg: /Les cartes Réel Média ne s'affichent pas ici/.test(videMV) && accentOr.test(videMV),
@@ -237,12 +264,45 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
     });
     ok('⛔ PR10b #1 : barre rend le bloc MV (fond rgba(22,64,61,0.45) + bordure or)', p10b.sbBlocMV === true);
     ok('PR10b #1 : section Réel SANS le bloc teinté', p10b.sbBlocReelAbsent === true);
-    ok('⛔ PR10b #2 : la pastille nomme le média ET le format courants', p10b.pillNomme === true);
-    ok('PR10b #2 : pastille = <span> lecture seule (ni onclick, ni cursor, ni tabindex)', p10b.pillLectureSeule === true);
     ok('⛔ PR10b #3 : carte MV → pastille format verte ET avatar vert', p10b.cmvFmt === true && p10b.cmvAv === true);
     ok('PR10b #5 : carte Réel → ni pastille ni avatar verts (inchangée)', p10b.creelFmt === true && p10b.creelAv === true);
     ok('⛔ PR10b #4 : média+format MV sans carte → message MV + accent or', p10b.videMVmsg === true);
     ok('PR10b #5 : vide Réel garde le .empty standard (pas d\'accent or)', p10b.videReelStd === true);
+
+    console.log('\n\x1b[1mPR 11 — notifications : ligne MV, absent→Réel, filtre média (axe requête)\x1b[0m');
+    const notif = await page.evaluate(async () => {
+      // loadNotifs lit api() → on la stubbe : on CONTRÔLE la réponse et on CAPTURE la requête (pour tester le filtre).
+      const mk = (média, code) => ({ id: 'n' + code, created_time: '2026-01-01T10:00:00Z', properties: {
+        Message: { title: [{ plain_text: 'msg ' + code }] }, Type: { select: { name: 'commentaire' } },
+        'Sujet code': { rich_text: [{ plain_text: code }] }, 'Sujet titre': { rich_text: [{ plain_text: 't' }] },
+        'Sujet ID': { rich_text: [{ plain_text: 's' + code }] }, Lu: { checkbox: false },
+        'Média': média === null ? { select: null } : { select: { name: média } } } });
+      currentUser = { nom: 'Alex', id: 'x' }; notifsOuvertes = true;
+      ['notif-list', 'notif-filtre-nonlues', 'notif-filtre-toutes', 'notif-filtre-count', 'notif-media-tous', 'notif-media-reel', 'notif-media-mv'].forEach(id => { if (!document.getElementById(id)) { const e = document.createElement('span'); e.id = id; document.body.appendChild(e); } });
+      let _ret = []; const captured = [];
+      window.api = async (url, method, q) => { if (String(url).includes(DB_NOTIFS)) { captured.push(q); return { results: _ret, has_more: false }; } return { results: [] }; };
+      const renderOne = async (média, code) => { _ret = [mk(média, code)]; _notifPages = 1; _notifFiltreMedia = 'tous'; await loadNotifs(); return document.getElementById('notif-list').innerHTML; };
+      const mvL = await renderOne('Maman Vogue', 'FMV3');
+      const reelL = await renderOne('Réel Média', 'F701');
+      const absentL = await renderOne(null, 'F702');
+      const qFor = async (m) => { _ret = []; captured.length = 0; _notifFiltreMedia = m; _notifPages = 1; await loadNotifs(); return JSON.stringify((captured[captured.length - 1] || {}).filter || {}); };
+      const qTous = await qFor('tous'), qMV = await qFor('Maman Vogue'), qReel = await qFor('Réel Média');
+      const liseréMV = /border-left:3px solid #CEA03C/, pillMV = /background:rgba\(206,160,60,0\.16\);color:#CEA03C;[^>]*>MV</;
+      return {
+        mvStyled: liseréMV.test(mvL) && pillMV.test(mvL),
+        reelPlain: !liseréMV.test(reelL) && !pillMV.test(reelL),
+        absentPlain: !liseréMV.test(absentL) && !pillMV.test(absentL),
+        qTous: !/Média/.test(qTous),
+        qMV: /"property":"Média"/.test(qMV) && /"equals":"Maman Vogue"/.test(qMV),
+        qReel: /is_empty/.test(qReel) && /"equals":"Réel Média"/.test(qReel),
+      };
+    });
+    ok('⛔ PR11 #1 : notif MV → liseré #CEA03C + pastille « MV »', notif.mvStyled === true);
+    ok('PR11 #5 : notif Réel → ni liseré ni pastille (inchangée)', notif.reelPlain === true);
+    ok('⛔ PR11 #2 : notif Média ABSENT → rendue comme Réel (ni liseré ni pastille)', notif.absentPlain === true);
+    ok('⛔ PR11 #3 : « Tous médias » → aucune clause Média dans la requête', notif.qTous === true);
+    ok('⛔ PR11 #3 : « Maman Vogue » → clause Média equals Maman Vogue', notif.qMV === true);
+    ok('⛔ PR11 #3 : « Réel » → clause is_empty OU equals Réel (inclut les 3387 à vide)', notif.qReel === true);
 
     console.log('\n' + (fails ? '\x1b[31m' + fails + ' FAIL' : '\x1b[32mTOUT VERT') + '\x1b[0m');
   } catch (e) {
