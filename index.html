@@ -5354,6 +5354,28 @@ let _forceFullRefresh = false;   // force un COMPLET (1er tick, retour d'onglet 
 let _ecrituresEnVol = 0;            // écritures Notion (non-GET) en vol — garde-fou : jamais de reload pendant une écriture
 let _nouvelleVersionDispo = false;  // détecté en VISIBLE par checkAppVersion ; l'action se fait au masquage / inactivité
 let _derniereActivite = Date.now(); // horodatage de la dernière interaction utilisateur (seuil d'inactivité)
+// ── Quota Netlify : on suspend le polling réseau quand personne n'est devant ──
+// SEUIL unique partagé (pas de second seuil) : 10 min sans pointerdown/keydown = « personne devant » → on saute
+// les appels (fenêtre ouverte derrière une autre app = le gros du gaspillage). Les timers continuent de tourner et
+// sortent tôt : le quota compte les appels RÉSEAU, pas les ticks JS, donc un tick qui sort coûte zéro — et « sort
+// tôt » ne peut jamais, contrairement à un stop/relance raté, arrêter le rafraîchissement SANS que personne ne le voie.
+// ⚠️ CONNU/ASSUMÉ : _derniereActivite n'est nourrie que par pointerdown/keydown (écouteur plus bas) ; le défilement
+//    trackpad ne compte pas. Lire une longue fiche sans cliquer → inactif à 10 min ; le 1er clic rafraîchit aussitôt.
+const SEUIL_INACTIF = 10 * 60 * 1000;
+const INTERVALLE_POLL = 120000; // notifs + auto-refresh : 120 s (était 60). La fiche garde 18 s (bornée + couverte par la pause).
+function estInactif() { return (Date.now() - _derniereActivite) > SEUIL_INACTIF; }
+// Réveil : appel immédiat UNIQUEMENT sur la transition inactif→actif (jamais à chaque événement). On lit l'état
+// AVANT de remettre l'horloge, donc le 1er clic après la pause réveille, et les suivants non (on n'est plus inactif).
+function reveilSiInactif() {
+  const etaitInactif = estInactif();
+  _derniereActivite = Date.now();
+  if(!etaitInactif) return;          // on n'était pas en pause → rien de spécial (cas de la quasi-totalité des événements)
+  if(_ecrituresEnVol > 0) return;    // ⛔ écriture en vol → ne jamais déclencher d'appel ; le tick suivant rattrapera
+  if(document.hidden) return;        // onglet caché → les ticks reprendront au retour
+  loadNotifs(); autoRefreshTick(); if(_detailSujetId) fichePollTick(); // données fraîches tout de suite
+}
+// Tick notifs nommé (pour le banc) : pause onglet caché OU inactif. On ne change QUE le quand, pas loadNotifs.
+function notifsTick() { if(!document.hidden && !estInactif()) loadNotifs(); }
 let _renderDiffere = false;        // rendu sauté par la garde absolue → rattrapé au tick suivant
 let _detailLastInteraction = 0;    // dernière interaction avec la fiche (hystérésis 30 s)
 
@@ -5509,7 +5531,7 @@ function stopPollingFiche() {
   _conflitSignale = false;
 }
 async function fichePollTick() {
-  if(document.hidden || !currentUser) return; // pause onglet caché, comme le reste
+  if(document.hidden || !currentUser || estInactif()) return; // pause onglet caché OU inactif ≥ 10 min (quota)
   const ov = document.getElementById('ov-detail');
   if(!_detailSujetId || !ov || !ov.classList.contains('open')) { stopPollingFiche(); return; } // ceinture anti-fuite
   const res = await relireSujet(_detailSujetId);
@@ -5592,13 +5614,13 @@ function tenterReloadSilencieux(){
   if(navigator.onLine === false) return;
   if(editionEnCours()) return;      // saisie / overlay (fiche, formulaires) / lecteur ouverts → jamais
   if(_ecrituresEnVol > 0) return;   // écriture Notion en vol → jamais
-  const inactif = (Date.now() - _derniereActivite) > 10 * 60 * 1000;
+  const inactif = estInactif();     // seuil unique partagé (voir SEUIL_INACTIF)
   if(!document.hidden && !inactif) return; // onglet caché OU inactif ≥ 10 min
   rechargerPropre();
 }
 
 async function autoRefreshTick() {
-  if(document.hidden || _autoRefreshBusy || !currentUser) return;
+  if(document.hidden || _autoRefreshBusy || !currentUser || estInactif()) return; // + pause inactif ≥ 10 min (quota)
   checkAppVersion(); // contrôle version app (fire-and-forget, throttlé 5 min en interne)
   tenterReloadSilencieux(); // visible-idle : recharge si version prête + inactif ≥ 10 min
   _autoRefreshBusy = true;
@@ -5681,7 +5703,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // Horodatage d'activité pour le seuil d'inactivité du reload silencieux (écouteurs légers, passifs).
-['pointerdown','keydown'].forEach(ev => document.addEventListener(ev, () => { _derniereActivite = Date.now(); }, {passive:true, capture:true}));
+['pointerdown','keydown'].forEach(ev => document.addEventListener(ev, reveilSiInactif, {passive:true, capture:true}));
 
 function showApp() {
   document.getElementById('login-screen').style.display = 'none';
@@ -5734,12 +5756,12 @@ function showApp() {
     loadNotifs();
     loadTachesBadgeSilent();
     // Rafraîchir les notifs toutes les 60 secondes
-    // Polling notifs : en pause quand l'onglet est caché (quota Netlify)
+    // Polling notifs : en pause onglet caché OU inactif ≥ 10 min (quota Netlify). Le timer tourne et sort tôt.
     if(_notifsTimer) clearInterval(_notifsTimer);
-    _notifsTimer = setInterval(() => { if(!document.hidden) loadNotifs(); }, 60000);
-    // Rafraîchissement automatique des données : timer unique, 60s, onglet visible
+    _notifsTimer = setInterval(notifsTick, INTERVALLE_POLL);
+    // Rafraîchissement automatique des données : timer unique, 120s, onglet visible ET actif
     if(_autoRefreshTimer) clearInterval(_autoRefreshTimer);
-    _autoRefreshTimer = setInterval(autoRefreshTick, 60000);
+    _autoRefreshTimer = setInterval(autoRefreshTick, INTERVALLE_POLL);
   });
 }
 
