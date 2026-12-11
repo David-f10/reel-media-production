@@ -74,7 +74,7 @@
         <div class="field-label" style="margin-bottom:6px">Code d'accès</div>
         <input type="password" id="login-code" placeholder="Votre code personnel..." style="width:100%" onkeydown="if(event.key==='Enter')doLogin()">
       </div>
-      <div id="login-error" style="display:none;font-size:12px;color:var(--red);text-align:center"></div>
+      <div id="login-error" style="display:none;font-size:12px;color:var(--alerte);text-align:center"></div>
       <button class="nav-btn primary" onclick="doLogin()" style="width:100%;padding:10px;font-size:13px;margin-top:4px">Accéder →</button>
     </div>
   </div>
@@ -92,7 +92,7 @@
     <button id="help-btn" onclick="showHelpModal()" style="background:none;border:1px solid var(--border);color:var(--text2);padding:5px 10px;border-radius:var(--r);cursor:pointer;font-size:16px;line-height:1;transition:all 0.15s" title="Centre d'aide">?</button>
     <div style="position:relative">
       <button id="notif-btn" onclick="toggleNotifs()" style="background:none;border:1px solid var(--border);color:var(--text2);padding:5px 10px;border-radius:var(--r);cursor:pointer;font-size:16px;line-height:1;transition:all 0.15s" title="Notifications">🔔</button>
-      <div id="notif-badge" style="display:none;position:absolute;top:-4px;right:-4px;background:var(--red);color:#fff;border-radius:50%;width:16px;height:16px;font-size:9px;font-family:var(--mono);font-weight:700;align-items:center;justify-content:center;pointer-events:none">0</div>
+      <div id="notif-badge" style="display:none;position:absolute;top:-4px;right:-4px;background:var(--alerte);color:#fff;border-radius:50%;width:16px;height:16px;font-size:9px;font-family:var(--mono);font-weight:700;align-items:center;justify-content:center;pointer-events:none">0</div>
     </div>
     <button class="nav-btn" onclick="appLoadData()" style="padding:5px 10px" title="Actualiser">↻</button>
   </div>
@@ -116,7 +116,7 @@
   </div>
 </nav>
 
-<div id="notion-banner" style="display:none;background:var(--red-dim);border-bottom:1px solid var(--red);color:var(--text);padding:8px 24px;font-size:12px;align-items:center;justify-content:space-between;gap:12px">
+<div id="notion-banner" style="display:none;background:var(--red-dim);border-bottom:1px solid var(--alerte);color:var(--text);padding:8px 24px;font-size:12px;align-items:center;justify-content:space-between;gap:12px">
   <span>⚠ Connexion Notion interrompue</span>
   <button class="nav-btn" id="notion-banner-retry" style="font-size:11px;padding:4px 10px">Réessayer</button>
 </div>
@@ -164,7 +164,7 @@
       <button class="sb-item" id="nav-taches" onclick="navTo('taches')">
         <span class="sb-icon">📋</span>
         <span style="flex:1;text-align:left">Tâches</span>
-        <span class="sb-badge" id="cnt-taches" style="display:none;background:var(--red);width:7px;height:7px;border-radius:50%;padding:0;min-width:0"></span>
+        <span class="sb-badge" id="cnt-taches" style="display:none;background:var(--alerte);width:7px;height:7px;border-radius:50%;padding:0;min-width:0"></span>
       </button>
       <button class="sb-item" id="nav-archives" onclick="navTo('archives')">
         <span class="sb-icon">📦</span>
@@ -192,7 +192,7 @@
           <span style="width:16px;display:inline-flex;justify-content:center">🔑</span><span>Accès clients</span>
         </button>
         <button id="btn-demandes-admin" onclick="openDemandesAdmin()" style="display:none;align-items:center;gap:8px;width:100%;padding:9px 14px;background:var(--bg2);color:var(--text2);border:1px solid var(--border2);border-radius:6px;cursor:pointer;font-size:12px;font-weight:600;font-family:var(--font);box-sizing:border-box">
-          <span style="width:16px;display:inline-flex;justify-content:center">📨</span><span style="flex:1;text-align:left">Demandes &amp; missions</span><span id="demandes-badge" style="display:none;font-family:var(--mono);font-size:10px;background:var(--red);color:#fff;border-radius:10px;padding:1px 7px"></span>
+          <span style="width:16px;display:inline-flex;justify-content:center">📨</span><span style="flex:1;text-align:left">Demandes &amp; missions</span><span id="demandes-badge" style="display:none;font-family:var(--mono);font-size:10px;background:var(--alerte);color:#fff;border-radius:10px;padding:1px 7px"></span>
         </button>
       </div>
       <div style="padding:10px 8px 0;display:flex;align-items:center;justify-content:space-between;gap:6px">
@@ -231,7 +231,7 @@
       <button class="sb-filter" onclick="appFilter('s','En tournage',this)"><span class="sb-dot" style="background:var(--amber)"></span>En tournage</button>
       <button class="sb-filter" onclick="appFilter('s','Post-prod',this)"><span class="sb-dot" style="background:var(--amber)"></span>Post-prod</button>
       <button class="sb-filter" onclick="appFilter('s','Montage',this)"><span class="sb-dot" style="background:var(--green)"></span>Montage</button>
-      <button class="sb-filter" onclick="appFilter('s','Retours',this)"><span class="sb-dot" style="background:var(--red)"></span>Retours</button>
+      <button class="sb-filter" onclick="appFilter('s','Retours',this)"><span class="sb-dot" style="background:var(--alerte)"></span>Retours</button>
       <button class="sb-filter" onclick="appFilter('s','Validation chef',this)"><span class="sb-dot" style="background:var(--purple)"></span>Validation</button>
       <button class="sb-filter" onclick="appFilter('d','pad',this)"><span class="sb-dot" style="background:var(--green)"></span>PAD <span class="sb-badge" id="cnt-pad">0</span></button>
       <button class="sb-filter" onclick="appFilter('d','stock',this)"><span class="sb-dot" style="background:var(--amber)"></span>Stock <span class="sb-badge" id="cnt-stock">0</span></button>
@@ -365,7 +365,7 @@
 <div class="overlay" id="ov-confirm">
   <div class="modal" style="max-width:360px">
     <div class="modal-hdr">
-      <div class="modal-title" style="color:var(--red)">Supprimer une erreur ?</div>
+      <div class="modal-title" style="color:var(--alerte)">Supprimer une erreur ?</div>
       <button class="modal-close" onclick="closeOv('ov-confirm')">×</button>
     </div>
     <div style="padding:20px 22px">
@@ -373,7 +373,7 @@
     </div>
     <div style="padding:14px 22px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:8px">
       <button class="nav-btn" onclick="closeOv('ov-confirm')">Annuler</button>
-      <button class="nav-btn primary" id="confirm-btn" style="background:var(--red);border-color:var(--red)">Supprimer</button>
+      <button class="nav-btn primary" id="confirm-btn" style="background:var(--alerte);border-color:var(--alerte)">Supprimer</button>
     </div>
   </div>
 </div>
@@ -509,8 +509,8 @@
       <button class="modal-close" onclick="closeOv('ov-demandes')">×</button>
     </div>
     <div style="display:flex;gap:4px;padding:0 20px;border-bottom:1px solid var(--border)">
-      <button id="tab-btn-demandes" class="client-tab" onclick="switchClientTab('demandes')" style="background:none;border:none;border-bottom:2px solid transparent;color:var(--text2);font-size:12px;font-weight:600;font-family:var(--font);padding:10px 6px;cursor:pointer">Demandes <span id="tab-cnt-demandes" style="display:none;font-family:var(--mono);font-size:10px;background:var(--red);color:#fff;border-radius:10px;padding:0 6px;margin-left:3px"></span></button>
-      <button id="tab-btn-missions" class="client-tab" onclick="switchClientTab('missions')" style="background:none;border:none;border-bottom:2px solid transparent;color:var(--text2);font-size:12px;font-weight:600;font-family:var(--font);padding:10px 6px;cursor:pointer">Nouvelles missions <span id="tab-cnt-missions" style="display:none;font-family:var(--mono);font-size:10px;background:var(--red);color:#fff;border-radius:10px;padding:0 6px;margin-left:3px"></span></button>
+      <button id="tab-btn-demandes" class="client-tab" onclick="switchClientTab('demandes')" style="background:none;border:none;border-bottom:2px solid transparent;color:var(--text2);font-size:12px;font-weight:600;font-family:var(--font);padding:10px 6px;cursor:pointer">Demandes <span id="tab-cnt-demandes" style="display:none;font-family:var(--mono);font-size:10px;background:var(--alerte);color:#fff;border-radius:10px;padding:0 6px;margin-left:3px"></span></button>
+      <button id="tab-btn-missions" class="client-tab" onclick="switchClientTab('missions')" style="background:none;border:none;border-bottom:2px solid transparent;color:var(--text2);font-size:12px;font-weight:600;font-family:var(--font);padding:10px 6px;cursor:pointer">Nouvelles missions <span id="tab-cnt-missions" style="display:none;font-family:var(--mono);font-size:10px;background:var(--alerte);color:#fff;border-radius:10px;padding:0 6px;margin-left:3px"></span></button>
     </div>
     <div style="padding:16px 20px 20px">
       <div id="demandes-body"><p style="font-size:12px;color:var(--text3)">Chargement…</p></div>
@@ -715,7 +715,7 @@ function renderFmtGrid(){
     }).join('');
     if(!el.querySelector('.fmt-opt')) throw new Error('aucun format produit');
   }catch(e){
-    el.innerHTML='<div class="fmt-grid-erreur" style="color:var(--red);font-size:12px;padding:8px">⚠️ Grille de formats indisponible : '+e.message+'</div>';
+    el.innerHTML='<div class="fmt-grid-erreur" style="color:var(--alerte);font-size:12px;padding:8px">⚠️ Grille de formats indisponible : '+e.message+'</div>';
     console.error('Grille de formats indisponible : '+e.message);
   }
 }
@@ -1037,14 +1037,14 @@ function cardHTML(s){
   const prog=Math.round(((STATUS_ORDER.indexOf(s.statut)+1)/STATUS_ORDER.length)*100);
   const dotCol=stColor(s.statut);
   const init=s.journaliste?s.journaliste.substring(0,2).toUpperCase():'?';
-  const priCol=s.priorite.includes('Haute')?'var(--red)':s.priorite.includes('Normale')?'var(--amber)':s.priorite.includes('Basse')?'var(--green)':'';
+  const priCol=s.priorite.includes('Haute')?'var(--alerte)':s.priorite.includes('Normale')?'var(--amber)':s.priorite.includes('Basse')?'var(--green)':'';
   const nc=nomClientDeCode(s.code,s.format); // nom de client → décide AUSSI la forme du badge (compact quand il y en a un)
   const bordMV=s.média==='Maman Vogue'?'border-left:3px solid #CEA03C;':''; // signal MV de loin ; carte Réel : rien
   return`<div class="card card--c" onclick="openDetail('${s.id}')" style="${bordMV}${priCol?`border-right:3px solid ${priCol}`:''}">
     <div class="card-hdr">
       <span style="display:flex;align-items:center;gap:5px">
         <span class="card-code"${s.abandonne?' style="color:#8B0000"':''}>${codeAvecMedia(s, s.code||'—', !!nc)}</span>${s.abandonne?'<span title="Sujet annulé" style="font-size:9px;color:#8B0000;border:1px solid #8B0000;border-radius:3px;padding:0 4px">⊘ annulé</span>':''}${nc?`<span title="${nc.replace(/"/g,'&quot;')}" style="font-size:10px;color:var(--text3);max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;vertical-align:bottom">${nc}</span>`:''}
-        ${s.retoursOuverts>0?`<span style="font-size:10px;background:var(--red);color:#fff;padding:1px 6px;border-radius:8px;font-family:var(--mono);font-weight:600">🔔 ${s.retoursOuverts}</span>`:''}
+        ${s.retoursOuverts>0?`<span style="font-size:10px;background:var(--alerte);color:#fff;padding:1px 6px;border-radius:8px;font-family:var(--mono);font-weight:600">🔔 ${s.retoursOuverts}</span>`:''}
       </span>
       <div style="display:flex;align-items:center;gap:4px">
         <span class="card-fmt" style="${s.média==='Maman Vogue'?'background:rgba(22,64,61,0.7);color:#9aa8a4':'color:'+col}">${s.format||'—'}${s.sousFormat?(' · '+(s.sousFormat==='Décli'?'Décli '+(s.declinaisonNum||'?'):s.sousFormat)):''}</span>
@@ -2560,7 +2560,7 @@ async function loadMusiques(sujetId) {
       </div>`;
     }).join('');
   } catch(e) {
-    if(el) el.innerHTML = '<div style="font-size:11px;color:var(--red)">Erreur chargement</div>';
+    if(el) el.innerHTML = '<div style="font-size:11px;color:var(--alerte)">Erreur chargement</div>';
   }
 }
 
@@ -3160,7 +3160,7 @@ function prpRendreSelection(i, apercu){
        + '<span style="font-family:var(--mono);font-size:13px;color:var(--red)">'+prpMmss(m.total)+'</span>'
        + '<span style="font-size:11px;color:var(--text3)">'+m.passages.length+' passage'+(m.passages.length>1?'s':'')+'</span></div>'
        + '<div style="font-family:var(--mono);font-size:11px;color:var(--text3)">réf. '+escapeHtml(m.reference)+'</div>'
-       + (m.auteurs ? '<div style="font-size:12px;color:var(--text2)">'+escapeHtml(m.auteurs)+(m.sur?' <span style="color:var(--red)">· séparer les auteurs à la main</span>':'')+'</div>' : '')
+       + (m.auteurs ? '<div style="font-size:12px;color:var(--text2)">'+escapeHtml(m.auteurs)+(m.sur?' <span style="color:var(--alerte)">· séparer les auteurs à la main</span>':'')+'</div>' : '')
        + '<div style="font-family:var(--mono);font-size:10px;color:var(--text3);margin-top:2px">'+m.passages.map(([a,b])=>prpMmss(a)+'→'+prpMmss(b)).join('  ')+'</div>'
        + '</div>';
   });
@@ -3392,7 +3392,7 @@ async function loadDeclinaisons(sujetId) {
       </div>`;
     }).join('');
   } catch(e) {
-    if(el) el.innerHTML = '<div style="font-size:11px;color:var(--red)">Erreur chargement</div>';
+    if(el) el.innerHTML = '<div style="font-size:11px;color:var(--alerte)">Erreur chargement</div>';
   }
 }
 
@@ -3829,7 +3829,7 @@ async function loadRetours(sujetId) {
       const corrige = statut === 'Corrigé';
       const impossible = statut === '⛔ Impossible';
       const estMoi = (pr.Auteur?.rich_text?.[0]?.plain_text||'').trim() === myName;
-      const brouillonActions = brouillonEquipe ? `<div style="display:flex;flex-direction:column;gap:4px;align-items:center;flex-shrink:0">${estMoi?`<div onclick="ouvrirEditionBrouillon('${r.id}','${sujetId}')" title="Modifier le brouillon" style="width:18px;height:18px;border-radius:50%;border:2px solid var(--border2);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:9px;transition:all 0.15s" onmouseover="this.style.borderColor='var(--blue)'" onmouseout="this.style.borderColor='var(--border2)'">✏️</div>`:''}${(estMoi||isChefUser)?`<div onclick="supprimerBrouillon('${r.id}','${sujetId}')" title="Supprimer le brouillon" style="width:18px;height:18px;border-radius:50%;border:2px solid var(--border2);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:9px;transition:all 0.15s" onmouseover="this.style.borderColor='var(--red)'" onmouseout="this.style.borderColor='var(--border2)'">🗑</div>`:''}</div>` : '';
+      const brouillonActions = brouillonEquipe ? `<div style="display:flex;flex-direction:column;gap:4px;align-items:center;flex-shrink:0">${estMoi?`<div onclick="ouvrirEditionBrouillon('${r.id}','${sujetId}')" title="Modifier le brouillon" style="width:18px;height:18px;border-radius:50%;border:2px solid var(--border2);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:9px;transition:all 0.15s" onmouseover="this.style.borderColor='var(--blue)'" onmouseout="this.style.borderColor='var(--border2)'">✏️</div>`:''}${(estMoi||isChefUser)?`<div onclick="supprimerBrouillon('${r.id}','${sujetId}')" title="Supprimer le brouillon" style="width:18px;height:18px;border-radius:50%;border:2px solid var(--border2);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:9px;transition:all 0.15s" onmouseover="this.style.borderColor='var(--alerte)'" onmouseout="this.style.borderColor='var(--border2)'">🗑</div>`:''}</div>` : '';
       const reformulation = pr.Reformulation?.rich_text?.[0]?.plain_text || '';
       const reformulePar = pr['Reformulé par']?.rich_text?.[0]?.plain_text || '';
       const tcReformule = pr['Timecode reformulé']?.rich_text?.[0]?.plain_text || '';
@@ -3849,7 +3849,7 @@ async function loadRetours(sujetId) {
             </div>
             ${estAdapte?`<div style="font-size:11px;color:var(--text3);font-style:italic;border-left:2px solid var(--border2);padding:2px 8px;margin-bottom:5px;line-height:1.5"><span style="font-size:8px;text-transform:uppercase;letter-spacing:0.05em;opacity:0.7;font-style:normal">Retour client</span><br>${texteLibre(desc)}</div><div class="retour-desc"><span style="font-size:9px;color:var(--blue);font-weight:600">↳ Adapté par ${texteLibre(reformulePar||'chef')}</span>${tcReformule?` <span class="retour-tc">${tcReformule}</span>`:''}<div style="margin-top:2px">${texteLibre(reformulation)}</div></div>`:`<div class="retour-desc">${texteLibre(desc)}</div>`}
             ${impossible?`<div style="font-size:10px;color:#ff6b35;margin-top:3px;font-style:italic">${texteLibre(pr['Raison impossible']?.rich_text?.[0]?.plain_text||'Impossible à réaliser')}</div>`:''}
-            <div class="retour-meta">${brouillon?`<span style="color:var(--red);font-weight:700;letter-spacing:0.04em;margin-right:6px">BROUILLON</span>`:''}${(()=>{if(source!=='Client')return escapeHtml(auteur);const dem=nomDemandeur(pr);const trans=(!(pr['Déposé en ligne']?.checkbox)&&auteur)?`<span style="color:var(--text3)">transmis par ${escapeHtml(auteur)}</span>`:'';return dem?escapeHtml(dem)+(trans?` · ${trans}`:''):(trans||'');})()} · ${date}</div>
+            <div class="retour-meta">${brouillon?`<span style="color:var(--alerte);font-weight:700;letter-spacing:0.04em;margin-right:6px">BROUILLON</span>`:''}${(()=>{if(source!=='Client')return escapeHtml(auteur);const dem=nomDemandeur(pr);const trans=(!(pr['Déposé en ligne']?.checkbox)&&auteur)?`<span style="color:var(--text3)">transmis par ${escapeHtml(auteur)}</span>`:'';return dem?escapeHtml(dem)+(trans?` · ${trans}`:''):(trans||'');})()} · ${date}</div>
             ${peutDemander?`<button onclick="demanderClarification('${r.id}','${sujetId}')" style="margin-top:6px;font-size:10px;color:#378ADD;background:rgba(55,138,221,0.1);border:1px solid rgba(55,138,221,0.35);padding:3px 8px;border-radius:4px;cursor:pointer;font-family:var(--font)">❓ Clarifier</button>`:''}${(source==='Client'&&contactClientId&&_suisGestionnaireClients())?`<button onclick="voirIncognito({contactId:'${contactClientId}'},this)" title="Ouvrir l'espace de ce client en lecture seule (mode consultation)" style="margin-top:6px;margin-left:6px;font-size:10px;color:#EF9F27;background:rgba(239,159,39,0.1);border:1px solid rgba(239,159,39,0.35);padding:3px 8px;border-radius:4px;cursor:pointer;font-family:var(--font)">👁 Voir incognito</button>`:''}
           </div>
           ${brouillon?brouillonActions:clarification?`<div style="display:flex;flex-direction:column;gap:4px;align-items:center;flex-shrink:0">${peutAdapter?`<div onclick="ouvrirAdapter('${r.id}','${sujetId}')" title="Répondre (adapter la clarification)" style="width:18px;height:18px;border-radius:50%;border:2px solid #378ADD;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:9px;transition:all 0.15s" onmouseover="this.style.background='rgba(55,138,221,0.15)'" onmouseout="this.style.background='transparent'">✏️</div>`:`<span style="font-size:9px;color:#378ADD;white-space:nowrap;text-align:center">⏳ En<br>attente</span>`}</div>`:(!corrige&&!impossible?`<div style="display:flex;flex-direction:column;gap:4px;align-items:center;flex-shrink:0">
@@ -3865,7 +3865,7 @@ async function loadRetours(sujetId) {
     };
     const entete = (label, bg='var(--bg3)', col='var(--text3)') => `<div style="font-size:10px;font-weight:600;color:${col};text-transform:uppercase;letter-spacing:0.08em;padding:8px 14px 4px;background:${bg};border-bottom:1px solid var(--border);position:sticky;top:0">${label}</div>`;
     const compteV = (n, mot) => `<span style="font-weight:400;opacity:0.6">${n} ${mot}${n>1?'s':''}</span>`;
-    const compteOuvert = (n) => `<span style="font-weight:400;color:var(--red)">${n} ouvert${n>1?'s':''}</span>`; // « ouvert » = rouge partout (le signal)
+    const compteOuvert = (n) => `<span style="font-weight:400;color:var(--alerte)">${n} ouvert${n>1?'s':''}</span>`; // « ouvert » = rouge partout (le signal)
     const estTraite = r => ['Corrigé','⛔ Impossible'].includes(r.properties.Statut?.select?.name);
 
     // (selVer et versionsVn sont résolus plus haut, avant les boutons de tête ; toujours en portée ici.)
@@ -3913,7 +3913,7 @@ async function loadRetours(sujetId) {
     listEl.innerHTML = html;
   } catch(e) {
     const listEl = document.getElementById('retours-list-' + sujetId);
-    if(listEl) listEl.innerHTML = `<div style="font-size:11px;color:var(--red)">Erreur chargement retours</div>`;
+    if(listEl) listEl.innerHTML = `<div style="font-size:11px;color:var(--alerte)">Erreur chargement retours</div>`;
   }
 }
 
@@ -4213,7 +4213,7 @@ async function loadVersions(sujetId) {
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
           <div style="display:flex;align-items:center;gap:8px">
             <span style="font-family:var(--mono);font-size:12px;font-weight:600;color:${annulee?'var(--text3)':(validee?'var(--green)':'var(--text)')}">${version}</span>
-            ${annulee?`<span style="font-size:10px;padding:2px 7px;border-radius:4px;background:var(--red);color:#fff;font-weight:600">❌ Annulée</span>`:''}
+            ${annulee?`<span style="font-size:10px;padding:2px 7px;border-radius:4px;background:var(--alerte);color:#fff;font-weight:600">❌ Annulée</span>`:''}
           </div>
           <div style="display:flex;gap:6px;align-items:center">
             <span style="font-size:10px;color:var(--text3)">${date}</span>
@@ -4295,7 +4295,7 @@ async function loadVersions(sujetId) {
             </div>` : '')) : ''}
         ${isBrand && !annulee && validee && validationBrand ? `<div style="margin-top:8px">
           <button onclick="annulerVersion('${v.id}','${sujetId}','${version}')"
-            class="nav-btn" style="width:100%;font-size:11px;background:var(--red);border-color:var(--red);color:#fff">
+            class="nav-btn" style="width:100%;font-size:11px;background:var(--alerte);border-color:var(--alerte);color:#fff">
             ❌ Annuler cette version
           </button>
         </div>` : ''}
@@ -4322,7 +4322,7 @@ async function loadVersions(sujetId) {
   } catch(e) {
     console.error('[loadVersions] '+sujetId+' status='+(e&&e.status)+' :', e);
     const el2 = document.getElementById('versions-list-'+sujetId);
-    if(el2) el2.innerHTML = '<div style="font-size:11px;color:var(--red)">Erreur chargement versions</div>';
+    if(el2) el2.innerHTML = '<div style="font-size:11px;color:var(--alerte)">Erreur chargement versions</div>';
     // Versions non lues → _postSeuil reste indéterminé. On marque l'erreur et on re-rend la carte en état NEUTRE
     // (message « versions non lues », pas « chargement » ; le .prproj reste possible, aucun faux « requis »).
     if (sujetCourant && sujetCourant.format === 'Brand'){
@@ -4635,7 +4635,7 @@ function fermerSurClicFond(el, onClose) {
 // un échec après la POST peut laisser une ressource créée.
 // ═══ LOT B — LIMITE DE CARACTÈRES (2000 par champ Notion) : erreur claire + compteur + brouillon ═══
 const LIMITE_TEXTE = 2000;
-function _ccColor(n){ return n > LIMITE_TEXTE ? 'var(--red)' : (n >= 1800 ? 'var(--amber)' : 'var(--text3)'); }
+function _ccColor(n){ return n > LIMITE_TEXTE ? 'var(--alerte)' : (n >= 1800 ? 'var(--amber)' : 'var(--text3)'); }
 
 // Overlay PERSISTANT et PRÉVENTIF. On NE réutilise PAS montrerErreurEcriture : son préambule
 // « échec / n'a pas abouti / réessaie » contredirait « rien n'est perdu » (et il exige un Error).
@@ -4748,7 +4748,7 @@ function showConfirmModal({title, message, confirmText='Confirmer', confirmStyle
   const overlay = document.createElement('div');
   overlay.id = 'confirm-modal-custom';
   overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:10000;display:flex;align-items:center;justify-content:center;padding:20px';
-  const dangerStyle = confirmStyle==='danger' ? 'background:var(--red);border-color:var(--red);color:#fff' : '';
+  const dangerStyle = confirmStyle==='danger' ? 'background:var(--alerte);border-color:var(--alerte);color:#fff' : '';
   overlay.innerHTML = `<div style="background:var(--bg2);border:1px solid var(--border2);border-radius:var(--rl);padding:24px;max-width:420px;width:100%;box-shadow:0 12px 40px rgba(0,0,0,0.5)">
     <div style="font-size:15px;font-weight:600;color:var(--text);margin-bottom:10px">${escapeHtml(title)}</div>
     <div style="font-size:13px;color:var(--text2);margin-bottom:18px;line-height:1.5;white-space:pre-line">${escapeHtml(message)}</div>
@@ -5909,7 +5909,7 @@ async function loadComments(sujetId) {
   } catch(e) {
     console.error('[loadComments] '+sujetId+' status='+(e&&e.status)+' :', e);
     const listEl = document.getElementById('comments-list-' + sujetId);
-    if(listEl) listEl.innerHTML = '<div style="font-size:11px;color:var(--red)">Erreur chargement commentaires</div>';
+    if(listEl) listEl.innerHTML = '<div style="font-size:11px;color:var(--alerte)">Erreur chargement commentaires</div>';
   }
 }
 
@@ -6127,9 +6127,9 @@ async function chargerDemandesListe() {
   try {
     const res = await fetch(DEMANDES_ADMIN, {method:'POST', headers:_hdrsMembre(), body: JSON.stringify({action:'liste'})});
     const d = await res.json().catch(() => ({}));
-    if(!res.ok || !d.ok){ body.innerHTML = '<p style="font-size:12px;color:var(--red)">'+(res.status===403?'Réservé aux gestionnaires des clients.':'Service temporairement indisponible.')+'</p>'; return; }
+    if(!res.ok || !d.ok){ body.innerHTML = '<p style="font-size:12px;color:var(--alerte)">'+(res.status===403?'Réservé aux gestionnaires des clients.':'Service temporairement indisponible.')+'</p>'; return; }
     renderDemandesListe(d.demandes||[]);
-  } catch(e){ body.innerHTML = '<p style="font-size:12px;color:var(--red)">Service temporairement indisponible.</p>'; }
+  } catch(e){ body.innerHTML = '<p style="font-size:12px;color:var(--alerte)">Service temporairement indisponible.</p>'; }
 }
 function _demDate(iso){ try{ return new Date(iso).toLocaleDateString('fr-FR',{day:'2-digit',month:'short'}); }catch(e){ return ''; } }
 function renderDemandesListe(ds) {
@@ -6178,9 +6178,9 @@ async function chargerMissionsListe() {
   try {
     const res = await fetch(MISSIONS_ADMIN, {method:'POST', headers:_hdrsMembre(), body: JSON.stringify({action:'liste'})});
     const d = await res.json().catch(() => ({}));
-    if(!res.ok || !d.ok){ body.innerHTML = '<p style="font-size:12px;color:var(--red)">'+(res.status===403?'Réservé aux gestionnaires des clients.':'Service temporairement indisponible.')+'</p>'; return; }
+    if(!res.ok || !d.ok){ body.innerHTML = '<p style="font-size:12px;color:var(--alerte)">'+(res.status===403?'Réservé aux gestionnaires des clients.':'Service temporairement indisponible.')+'</p>'; return; }
     renderMissionsListe(d.missions||[]);
-  } catch(e){ body.innerHTML = '<p style="font-size:12px;color:var(--red)">Service temporairement indisponible.</p>'; }
+  } catch(e){ body.innerHTML = '<p style="font-size:12px;color:var(--alerte)">Service temporairement indisponible.</p>'; }
 }
 function _misMeta(lbl, val){ return val ? '<div style="font-size:11px;color:var(--text3);margin-top:2px"><span style="color:var(--text2)">'+lbl+' :</span> '+escapeHtml(val)+'</div>' : ''; }
 function renderMissionsListe(ms) {
@@ -6247,9 +6247,9 @@ async function chargerClientsListe() {
   try {
     const res = await fetch('/.netlify/functions/clients-admin', { method:'POST', headers:_hdrsMembre(), body: JSON.stringify({ action:'liste' }) });
     const d = await res.json().catch(() => ({}));
-    if (!res.ok || !d.ok) { body.innerHTML = '<p style="font-size:12px;color:var(--red)">' + (res.status===403 ? 'Réservé aux gestionnaires des clients.' : 'Service temporairement indisponible.') + '</p>'; return; }
+    if (!res.ok || !d.ok) { body.innerHTML = '<p style="font-size:12px;color:var(--alerte)">' + (res.status===403 ? 'Réservé aux gestionnaires des clients.' : 'Service temporairement indisponible.') + '</p>'; return; }
     renderClientsListe(d.marques || []);
-  } catch (e) { body.innerHTML = '<p style="font-size:12px;color:var(--red)">Service temporairement indisponible.</p>'; }
+  } catch (e) { body.innerHTML = '<p style="font-size:12px;color:var(--alerte)">Service temporairement indisponible.</p>'; }
 }
 function renderClientsListe(marques) {
   const body = document.getElementById('clients-body');
@@ -6277,9 +6277,9 @@ async function ouvrirFicheMarque(code) {
   try {
     const res = await fetch('/.netlify/functions/clients-admin', { method:'POST', headers:_hdrsMembre(), body: JSON.stringify({ action:'fiche', codeBrand: code }) });
     const d = await res.json().catch(() => ({}));
-    if (!res.ok || !d.ok) { body.innerHTML = '<p style="font-size:12px;color:var(--red)">Service temporairement indisponible.</p>'; return; }
+    if (!res.ok || !d.ok) { body.innerHTML = '<p style="font-size:12px;color:var(--alerte)">Service temporairement indisponible.</p>'; return; }
     renderFicheMarque(d);
-  } catch (e) { body.innerHTML = '<p style="font-size:12px;color:var(--red)">Service temporairement indisponible.</p>'; }
+  } catch (e) { body.innerHTML = '<p style="font-size:12px;color:var(--alerte)">Service temporairement indisponible.</p>'; }
 }
 function renderFicheMarque(d) {
   const body = document.getElementById('clients-body');
@@ -6440,7 +6440,7 @@ function renderEquipeList() {
   const gest = _suisGestionnaireAcces(); // porteur de la clé → contrôles d'accès ; sinon liste simple (= actuel)
   if(gest && !_accesHydrate) {
     // Réserve 2 : accès non lus → ERREUR, jamais un tableau qui MENT (tout « Complet », personne de clé).
-    container.innerHTML = '<div style="font-size:12.5px;color:var(--red);padding:10px 0">Impossible de lire les accès.</div>'
+    container.innerHTML = '<div style="font-size:12.5px;color:var(--alerte);padding:10px 0">Impossible de lire les accès.</div>'
       + '<button class="nav-btn" style="font-size:12px" onclick="openGererJournalistes()">Réessayer</button>';
     return;
   }
@@ -6786,7 +6786,7 @@ function openPlayer(url, label, sujetId, version) {
     <!-- Header -->
     <div style="height:48px;background:#0F0F1A;border-bottom:1px solid #1E1E2A;display:flex;align-items:center;justify-content:space-between;padding:0 16px;flex-shrink:0">
       <div style="display:flex;align-items:center;gap:10px">
-        <span style="font-family:monospace;font-size:11px;color:#E63946;background:rgba(230,57,70,0.12);padding:2px 7px;border-radius:4px">${s?.code||''}</span>
+        <span style="font-family:monospace;font-size:11px;color:var(--red);background:rgba(230,57,70,0.12);padding:2px 7px;border-radius:4px">${s?.code||''}</span>
         <span style="font-size:12px;color:#9898B0">${label}</span>
       </div>
         ${url.includes('drive.google.com') ? '<a href="#" onclick="event.preventDefault();openDriveFolderSync(\''+url+'\')" style="font-size:11px;color:#9898B0;text-decoration:none;border:1px solid #2A2A3A;padding:4px 10px;border-radius:6px;display:inline-flex;align-items:center;gap:4px">📁 Dossier</a>' : ''}
@@ -6820,11 +6820,11 @@ function openPlayer(url, label, sujetId, version) {
           <div style="display:flex;gap:8px;margin-bottom:8px">
             <input type="text" id="player-tc" placeholder="1:24"
               style="width:70px;background:#1E1E2A;border:1px solid #2A2A3A;color:#F0F0F5;padding:6px 8px;border-radius:6px;font-size:12px;font-family:monospace;transition:border-color 0.15s"
-              onfocus="this.style.borderColor='#E63946'" onblur="this.style.borderColor='#2A2A3A';formatTc(this)" onkeydown="tcKeydown(event,'player-desc','player-tc-fin')" title="Entrée = ajouter une fin (plage) · Espace = passer au commentaire">
+              onfocus="this.style.borderColor='var(--red)'" onblur="this.style.borderColor='#2A2A3A';formatTc(this)" onkeydown="tcKeydown(event,'player-desc','player-tc-fin')" title="Entrée = ajouter une fin (plage) · Espace = passer au commentaire">
             <span id="player-tc-arrow" style="color:#5A5A70;font-size:12px;align-self:center">→</span>
             <input type="text" id="player-tc-fin" placeholder="fin (option)"
               style="width:70px;background:#1E1E2A;border:1px solid #2A2A3A;color:#F0F0F5;padding:6px 8px;border-radius:6px;font-size:12px;font-family:monospace;transition:border-color 0.15s"
-              onfocus="this.style.borderColor='#E63946'" onblur="this.style.borderColor='#2A2A3A';formatTc(this)" onkeydown="tcKeydown(event,'player-desc')">
+              onfocus="this.style.borderColor='var(--red)'" onblur="this.style.borderColor='#2A2A3A';formatTc(this)" onkeydown="tcKeydown(event,'player-desc')">
             <select id="player-cat"
               style="flex:1;background:#1E1E2A;border:1px solid #2A2A3A;color:#F0F0F5;padding:6px 8px;border-radius:6px;font-size:12px;cursor:pointer">
               <option value="">— Catégorie —</option>
@@ -6839,12 +6839,12 @@ function openPlayer(url, label, sujetId, version) {
           </div>
           <textarea id="player-desc" placeholder="Description du retour..." rows="2"
               style="width:100%;background:#1E1E2A;border:1px solid #2A2A3A;color:#F0F0F5;padding:7px 10px;border-radius:6px;font-size:12px;font-family:-apple-system,sans-serif;resize:none;line-height:1.4;transition:border-color 0.15s;margin-bottom:8px;box-sizing:border-box"
-              onfocus="this.style.borderColor='#E63946'" onblur="this.style.borderColor='#2A2A3A'"
+              onfocus="this.style.borderColor='var(--red)'" onblur="this.style.borderColor='#2A2A3A'"
               oninput="cptTexte(this,'cc-playerdesc')"
               onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();submitPlayerRetour('${sujetId}','${version}')}"></textarea>
           <div id="cc-playerdesc" style="font-size:10px;text-align:right;margin-top:-4px;margin-bottom:8px;color:var(--text3)">0 / 2000</div>
           <button onclick="submitPlayerRetour('${sujetId}','${version}')"
-            style="width:100%;background:#E63946;border:none;color:#fff;padding:9px;border-radius:6px;font-size:12px;cursor:pointer;font-weight:500;transition:opacity 0.15s;font-family:-apple-system,sans-serif"
+            style="width:100%;background:var(--red);border:none;color:#fff;padding:9px;border-radius:6px;font-size:12px;cursor:pointer;font-weight:500;transition:opacity 0.15s;font-family:-apple-system,sans-serif"
             onmouseover="this.style.opacity='0.85'" onmouseout="this.style.opacity='1'">Envoyer →</button>
           ${url.includes('drive.google.com') ? `<a href="#" onclick="event.preventDefault();telechargerVersion('${getDriveFileId(url)}', this)"
             style="display:flex;align-items:center;justify-content:center;width:100%;margin-top:6px;background:transparent;border:1px solid #2A2A3A;color:#9898B0;padding:8px;border-radius:6px;font-size:12px;text-decoration:none;font-family:-apple-system,sans-serif;box-sizing:border-box"
@@ -6931,7 +6931,7 @@ async function loadPlayerRetours(sujetId, version) {
           const actif = vStr === version;
           const nbOuv = ouvertsParV[vStr] || 0;
           return `<button onclick="switchPlayerVersion('${sujetId}','${vStr}','${escJs(vUrl)}')"
-            style="font-size:11px;font-family:monospace;padding:3px 10px;border-radius:6px;cursor:pointer;white-space:nowrap;border:1px solid ${actif?'#E63946':'#2A2A3A'};background:${actif?'#E63946':'#1E1E2A'};color:${actif?'#fff':'#9898B0'};display:inline-flex;align-items:center;gap:5px">
+            style="font-size:11px;font-family:monospace;padding:3px 10px;border-radius:6px;cursor:pointer;white-space:nowrap;border:1px solid ${actif?'var(--red)':'#2A2A3A'};background:${actif?'var(--red)':'#1E1E2A'};color:${actif?'#fff':'#9898B0'};display:inline-flex;align-items:center;gap:5px">
             ${vStr}${nbOuv>0?`<span title="${nbOuv} retour${nbOuv>1?'s':''} ouvert${nbOuv>1?'s':''}" style="font-size:9px;min-width:14px;height:14px;padding:0 3px;border-radius:7px;background:${actif?'rgba(255,255,255,0.25)':'#EF9F27'};color:${actif?'#fff':'#1a1205'};display:inline-flex;align-items:center;justify-content:center;font-family:var(--font);font-weight:700">${nbOuv}</span>`:''}
           </button>`;
         }).join('');
@@ -6976,7 +6976,7 @@ async function loadPlayerRetours(sujetId, version) {
     Object.entries(byVersion).forEach(([v, items]) => {
       const ouvertsV = items.filter(r => ['Ouvert','Clarification'].includes(r.properties.Statut?.select?.name)).length;
       const isActive = v === version;
-      html += `<div style="font-size:10px;font-weight:600;color:${isActive?'#E63946':'#5A5A70'};text-transform:uppercase;letter-spacing:0.08em;padding:7px 14px;background:#16161F;border-bottom:1px solid #1E1E2A;position:sticky;top:0">
+      html += `<div style="font-size:10px;font-weight:600;color:${isActive?'var(--red)':'#5A5A70'};text-transform:uppercase;letter-spacing:0.08em;padding:7px 14px;background:#16161F;border-bottom:1px solid #1E1E2A;position:sticky;top:0">
         ${v} <span style="font-weight:400;opacity:0.7">${ouvertsV} ouvert${ouvertsV>1?'s':''}</span>
         ${!isActive?'<span style="font-size:9px;color:#5A5A70;margin-left:4px">(autre version)</span>':''}
       </div>`;
@@ -6994,7 +6994,7 @@ async function loadPlayerRetours(sujetId, version) {
         const corrige = statut === 'Corrigé';
         const impossible = statut === '⛔ Impossible';
         const estMoi = (pr.Auteur?.rich_text?.[0]?.plain_text||'').trim() === myName;
-        const brouillonActions = brouillonEquipe ? `<div style="display:flex;flex-direction:column;gap:4px;align-items:center;flex-shrink:0">${estMoi?`<div onclick="ouvrirEditionBrouillon('${r.id}','${sujetId}','${version}')" title="Modifier le brouillon" style="width:18px;height:18px;border-radius:50%;border:2px solid #2A2A3A;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:9px;transition:all 0.15s" onmouseover="this.style.borderColor='#378ADD'" onmouseout="this.style.borderColor='#2A2A3A'">✏️</div>`:''}${(estMoi||isChefUser)?`<div onclick="supprimerBrouillon('${r.id}','${sujetId}','${version}')" title="Supprimer le brouillon" style="width:18px;height:18px;border-radius:50%;border:2px solid #2A2A3A;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:9px;transition:all 0.15s" onmouseover="this.style.borderColor='#E63946'" onmouseout="this.style.borderColor='#2A2A3A'">🗑</div>`:''}</div>` : '';
+        const brouillonActions = brouillonEquipe ? `<div style="display:flex;flex-direction:column;gap:4px;align-items:center;flex-shrink:0">${estMoi?`<div onclick="ouvrirEditionBrouillon('${r.id}','${sujetId}','${version}')" title="Modifier le brouillon" style="width:18px;height:18px;border-radius:50%;border:2px solid #2A2A3A;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:9px;transition:all 0.15s" onmouseover="this.style.borderColor='#378ADD'" onmouseout="this.style.borderColor='#2A2A3A'">✏️</div>`:''}${(estMoi||isChefUser)?`<div onclick="supprimerBrouillon('${r.id}','${sujetId}','${version}')" title="Supprimer le brouillon" style="width:18px;height:18px;border-radius:50%;border:2px solid #2A2A3A;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:9px;transition:all 0.15s" onmouseover="this.style.borderColor='var(--alerte)'" onmouseout="this.style.borderColor='#2A2A3A'">🗑</div>`:''}</div>` : '';
         const opacity = (!isActive || brouillon) ? 'opacity:0.45;' : '';
 
         const reformulation = pr.Reformulation?.rich_text?.[0]?.plain_text || '';
@@ -7008,16 +7008,16 @@ async function loadPlayerRetours(sujetId, version) {
           onmouseover="this.style.background='#16161F'" onmouseout="this.style.background='transparent'">
           <div style="flex:1;min-width:0">
             <div style="display:flex;align-items:center;gap:6px;margin-bottom:5px;flex-wrap:wrap">
-              ${tc?`<span style="font-family:monospace;font-size:10px;color:#E63946;background:rgba(230,57,70,0.12);padding:1px 6px;border-radius:4px">${tc}${pr['Timecode fin']?.rich_text?.[0]?.plain_text?` → ${pr['Timecode fin'].rich_text[0].plain_text}`:''}</span>`:''}
+              ${tc?`<span style="font-family:monospace;font-size:10px;color:var(--red);background:rgba(230,57,70,0.12);padding:1px 6px;border-radius:4px">${tc}${pr['Timecode fin']?.rich_text?.[0]?.plain_text?` → ${pr['Timecode fin'].rich_text[0].plain_text}`:''}</span>`:''}
               ${cat?`<span style="font-size:10px;color:#5A5A70;background:#1E1E2A;padding:1px 6px;border-radius:4px">${cat}</span>`:''}
               ${source==='Client'?`<span style="font-size:9px;padding:1px 5px;border-radius:3px;background:rgba(239,159,39,0.15);color:#EF9F27;border:1px solid rgba(239,159,39,0.3)">Client</span>`:''}
               ${corrige?`<span style="font-size:10px;color:#1D9E75;background:rgba(29,158,117,0.12);border:1px solid rgba(29,158,117,0.3);padding:1px 6px;border-radius:3px">✓ Corrigé</span>`:''}
               ${impossible?`<span style="font-size:10px;color:#ff6b35">⛔ Impossible</span>`:''}
               ${clarification?`<span style="font-size:10px;color:#378ADD;background:rgba(55,138,221,0.12);border:1px solid rgba(55,138,221,0.3);padding:1px 6px;border-radius:3px">${isChefUser?'🙋 Clarification demandée':`⏳ En attente ${'AEIOUYaeiouyÉÈÀÂHÎ'.includes((chefSujet||'?')[0])?"d'":"de "}${chefSujet}`}</span>`:''}
             </div>
-            ${estAdapte?`<div style="font-size:11px;color:#5A5A70;font-style:italic;border-left:2px solid #2A2A3A;padding:2px 8px;margin-bottom:5px;line-height:1.5"><span style="font-size:8px;text-transform:uppercase;letter-spacing:0.05em;opacity:0.7;font-style:normal">Retour client</span><br>${texteLibre(desc)}</div><div style="font-size:12px;color:#9898B0;line-height:1.5"><span style="font-size:9px;color:#378ADD;font-weight:600">↳ Adapté par ${texteLibre(reformulePar||'chef')}</span>${tcReformule?` <span style="font-family:monospace;font-size:10px;color:#E63946;background:rgba(230,57,70,0.12);padding:1px 6px;border-radius:4px">${tcReformule}</span>`:''}<div style="margin-top:2px">${texteLibre(reformulation)}</div></div>`:`<div style="font-size:12px;color:#9898B0;line-height:1.5">${texteLibre(desc)}</div>`}
+            ${estAdapte?`<div style="font-size:11px;color:#5A5A70;font-style:italic;border-left:2px solid #2A2A3A;padding:2px 8px;margin-bottom:5px;line-height:1.5"><span style="font-size:8px;text-transform:uppercase;letter-spacing:0.05em;opacity:0.7;font-style:normal">Retour client</span><br>${texteLibre(desc)}</div><div style="font-size:12px;color:#9898B0;line-height:1.5"><span style="font-size:9px;color:#378ADD;font-weight:600">↳ Adapté par ${texteLibre(reformulePar||'chef')}</span>${tcReformule?` <span style="font-family:monospace;font-size:10px;color:var(--red);background:rgba(230,57,70,0.12);padding:1px 6px;border-radius:4px">${tcReformule}</span>`:''}<div style="margin-top:2px">${texteLibre(reformulation)}</div></div>`:`<div style="font-size:12px;color:#9898B0;line-height:1.5">${texteLibre(desc)}</div>`}
             ${impossible?`<div style="font-size:10px;color:#ff6b35;margin-top:3px;font-style:italic">${texteLibre(pr['Raison impossible']?.rich_text?.[0]?.plain_text||'')}</div>`:''}
-            <div style="font-size:10px;color:#5A5A70;margin-top:4px">${brouillon?`<span style="color:#E63946;font-weight:700;letter-spacing:0.04em;margin-right:6px">BROUILLON</span>`:''}${(()=>{if(source!=='Client')return escapeHtml(auteur);const dem=nomDemandeur(pr);const trans=(!(pr['Déposé en ligne']?.checkbox)&&auteur)?`transmis par ${escapeHtml(auteur)}`:'';return dem?escapeHtml(dem)+(trans?` · ${trans}`:''):(trans||'');})()} · ${date}</div>
+            <div style="font-size:10px;color:#5A5A70;margin-top:4px">${brouillon?`<span style="color:var(--alerte);font-weight:700;letter-spacing:0.04em;margin-right:6px">BROUILLON</span>`:''}${(()=>{if(source!=='Client')return escapeHtml(auteur);const dem=nomDemandeur(pr);const trans=(!(pr['Déposé en ligne']?.checkbox)&&auteur)?`transmis par ${escapeHtml(auteur)}`:'';return dem?escapeHtml(dem)+(trans?` · ${trans}`:''):(trans||'');})()} · ${date}</div>
             ${peutDemander?`<button onclick="demanderClarification('${r.id}','${sujetId}','${version}')" style="margin-top:6px;font-size:10px;color:#378ADD;background:rgba(55,138,221,0.1);border:1px solid rgba(55,138,221,0.35);padding:3px 8px;border-radius:4px;cursor:pointer;font-family:-apple-system,sans-serif">❓ Clarifier</button>`:''}
             ${(r.id===_inlineAdaptId && peutAdapter)?`<div style="margin-top:8px;padding:10px;background:rgba(55,138,221,0.06);border:1px solid rgba(55,138,221,0.25);border-radius:6px">
               <input id="player-adapt-tc" value="${(tcReformule||tc).replace(/"/g,'&quot;')}" placeholder="Timecode (optionnel)" onblur="formatTc(this)" onkeydown="tcKeydown(event,'player-adapt-desc')" style="width:100%;box-sizing:border-box;background:#0E0E14;border:1px solid #2A2A3A;color:#C8C8D8;font-size:11px;padding:5px 8px;border-radius:4px;font-family:monospace;margin-bottom:6px">
@@ -7043,7 +7043,7 @@ async function loadPlayerRetours(sujetId, version) {
     });
     listEl.innerHTML = html;
   } catch(e) {
-    if(listEl) listEl.innerHTML = `<div style="padding:14px 16px;font-size:11px;color:#E63946">Erreur chargement</div>`;
+    if(listEl) listEl.innerHTML = `<div style="padding:14px 16px;font-size:11px;color:var(--alerte)">Erreur chargement</div>`;
   }
 }
 
@@ -7963,7 +7963,7 @@ function renderStatut(){
       </div>`;
     items.forEach(s=>{
       const fmt=FMT_COLORS[s.format]||'#888';
-      const priCol=s.priorite.includes('Haute')?'var(--red)':s.priorite.includes('Normale')?'var(--amber)':s.priorite.includes('Basse')?'var(--green)':'';
+      const priCol=s.priorite.includes('Haute')?'var(--alerte)':s.priorite.includes('Normale')?'var(--amber)':s.priorite.includes('Basse')?'var(--green)':'';
       html+=`<div class="kanban-card" onclick="openDetail('${s.id}')" style="${priCol?`border-right:3px solid ${priCol}`:''}">
         <div class="kanban-card-code">${codeAvecMedia(s, s.code||'—', true)} <span style="color:${fmt};font-size:10px">${s.format}</span></div>
         <div class="kanban-card-title" title="${s.titre.replace(/"/g,'&quot;')}">${s.titre}</div>
@@ -7995,7 +7995,7 @@ function renderJournaliste(){
     items.forEach(s=>{
       const fmt=FMT_COLORS[s.format]||'#888';
       const dotCol=stColor(s.statut);
-      const priCol=s.priorite.includes('Haute')?'var(--red)':s.priorite.includes('Normale')?'var(--amber)':s.priorite.includes('Basse')?'var(--green)':'';
+      const priCol=s.priorite.includes('Haute')?'var(--alerte)':s.priorite.includes('Normale')?'var(--amber)':s.priorite.includes('Basse')?'var(--green)':'';
       html+=`<div class="kanban-card" onclick="openDetail('${s.id}')" style="${priCol?`border-right:3px solid ${priCol}`:''}">
         <div class="kanban-card-code">${codeAvecMedia(s, s.code||'—', true)} <span style="color:${fmt}">${s.format}</span></div>
         <div class="kanban-card-title" title="${s.titre.replace(/"/g,'&quot;')}">${s.titre}</div>
@@ -8533,7 +8533,7 @@ async function loadRefs(sujetId, containerId) {
       </div>`;
     }).join('');
   } catch(e) {
-    el.innerHTML = '<div style="font-size:11px;color:var(--red)">Erreur chargement</div>';
+    el.innerHTML = '<div style="font-size:11px;color:var(--alerte)">Erreur chargement</div>';
   }
 }
 
@@ -8684,7 +8684,7 @@ function renderIdees(vue='cartes') {
           <div class="av" style="background:var(--purple)">${initials}</div>
           <span class="card-j">${i.proposePar||'—'} · ${date}</span>
         </div>
-        ${i.raisonDeclin?`<div style="font-size:10px;color:var(--red);margin-top:6px;font-style:italic">❌ ${i.raisonDeclin}</div>`:''}
+        ${i.raisonDeclin?`<div style="font-size:10px;color:var(--alerte);margin-top:6px;font-style:italic">❌ ${i.raisonDeclin}</div>`:''}
       </div>`;
     });
     html += '</div></div>';
@@ -8735,7 +8735,7 @@ function ouvrirIdee(id) {
         ${i.statut === '✅ Validée' ? `<button onclick="demarrerIdee('${id}')" class="nav-btn primary" style="background:var(--blue);border-color:var(--blue)">🚀 Démarrer en production</button>` : ''}
         <div style="display:flex;gap:8px;align-items:center">
           <input type="text" id="raison-declin-${id}" placeholder="Raison du déclin..." style="flex:1;font-size:12px">
-          <button onclick="declinerIdee('${id}')" class="nav-btn" style="color:var(--red);border-color:var(--red);white-space:nowrap">❌ Décliner</button>
+          <button onclick="declinerIdee('${id}')" class="nav-btn" style="color:var(--alerte);border-color:var(--alerte);white-space:nowrap">❌ Décliner</button>
         </div>
       </div>
     </div>` : ''}
@@ -9037,7 +9037,7 @@ function tacheRowHTML(t, section, today) {
   const enRetard = !done && t.dateEcheance && t.dateEcheance < today;
   const aCarte = !!t.sujetLie;
   const echeanceHTML = enRetard
-    ? `<span style="font-size:11px;color:var(--red);font-weight:600;white-space:nowrap;flex-shrink:0">En retard · ${fmtDate(t.dateEcheance)}</span>`
+    ? `<span style="font-size:11px;color:var(--alerte);font-weight:600;white-space:nowrap;flex-shrink:0">En retard · ${fmtDate(t.dateEcheance)}</span>`
     : (t.dateEcheance
         ? `<span style="font-size:11px;color:var(--text3);font-family:var(--mono);white-space:nowrap;flex-shrink:0">${fmtDate(t.dateEcheance)}</span>`
         : `<span style="font-size:11px;color:var(--text3);white-space:nowrap;flex-shrink:0">Sans délai</span>`);
@@ -9047,7 +9047,7 @@ function tacheRowHTML(t, section, today) {
   const boutonTerminer = section === 'assignees'
     ? `<button onclick="terminerTache(event,'${t.id}')" title="Marquer terminée" style="flex-shrink:0;background:var(--green-dim);border:1px solid var(--green);color:var(--green);cursor:pointer;font-size:11px;padding:4px 10px;border-radius:6px;white-space:nowrap;font-family:var(--font)">✓ Terminer</button>`
     : '';
-  return `<div style="display:flex;align-items:center;gap:10px;padding:9px 10px;border-bottom:1px solid var(--border);${enRetard?'border-left:2px solid var(--red);':''}${done?'opacity:0.55;background:var(--bg);':''}cursor:pointer"
+  return `<div style="display:flex;align-items:center;gap:10px;padding:9px 10px;border-bottom:1px solid var(--border);${enRetard?'border-left:2px solid var(--alerte);':''}${done?'opacity:0.55;background:var(--bg);':''}cursor:pointer"
       onclick="openTacheDetail('${escJs(t.id)}')">
       <div class="av" style="background:${avBg};flex-shrink:0" title="${escapeHtml(perso||'')}">${escapeHtml(_initialesTache(perso))}</div>
       <div style="flex:1;min-width:0">
@@ -9234,10 +9234,10 @@ function _tachesSemaineHTML() {
   // a') Bloc retard (rendu après calcul, placé EN HAUT).
   let retardHTML = '';
   if (retard.length) {
-    retardHTML = `<div style="margin-bottom:18px;border:1px solid var(--red);border-radius:var(--r);padding:10px 4px 2px;background:var(--red-dim)">
+    retardHTML = `<div style="margin-bottom:18px;border:1px solid var(--alerte);border-radius:var(--r);padding:10px 4px 2px;background:var(--red-dim)">
       <div style="display:flex;align-items:center;gap:8px;margin:0 8px 6px">
-        <span style="font-size:12px;font-weight:700;color:var(--red)">⚠ En retard</span>
-        <span style="font-size:10px;font-family:var(--mono);background:rgba(0,0,0,0.25);padding:1px 6px;border-radius:8px;color:var(--red)">${retard.length}</span>
+        <span style="font-size:12px;font-weight:700;color:var(--alerte)">⚠ En retard</span>
+        <span style="font-size:10px;font-family:var(--mono);background:rgba(0,0,0,0.25);padding:1px 6px;border-radius:8px;color:var(--alerte)">${retard.length}</span>
       </div>
       ${retard.map(t => _tacheSemaineRowHTML(t, me)).join('')}
     </div>`;
@@ -9455,7 +9455,7 @@ function _ficheTacheRead(id) {
   const heureTxt = escapeHtml(_fmtHeure(t.heureEcheance));
   const echeanceHTML = t.dateEcheance
     ? (enRetard
-        ? `<span style="color:var(--red);font-weight:600">En retard · ${escapeHtml(_fmtDateLong(t.dateEcheance))}${heureTxt}</span>`
+        ? `<span style="color:var(--alerte);font-weight:600">En retard · ${escapeHtml(_fmtDateLong(t.dateEcheance))}${heureTxt}</span>`
         : `<span>${escapeHtml(_fmtDateLong(t.dateEcheance))}${heureTxt}</span>`)
     : `<span style="color:var(--text3)">Sans délai</span>`;
   const carteHTML = t.sujetLie
@@ -10807,14 +10807,14 @@ function cardHTMLHighlight(s, q) {
   const prog=Math.round(((STATUS_ORDER.indexOf(s.statut)+1)/STATUS_ORDER.length)*100);
   const dotCol=stColor(s.statut);
   const init=s.journaliste?s.journaliste.substring(0,2).toUpperCase():'?';
-  const priCol=s.priorite.includes('Haute')?'var(--red)':s.priorite.includes('Normale')?'var(--amber)':s.priorite.includes('Basse')?'var(--green)':'';
+  const priCol=s.priorite.includes('Haute')?'var(--alerte)':s.priorite.includes('Normale')?'var(--amber)':s.priorite.includes('Basse')?'var(--green)':'';
   const nc=nomClientDeCode(s.code,s.format); // nom de client → décide AUSSI la forme du badge (compact quand il y en a un)
   const bordMV=s.média==='Maman Vogue'?'border-left:3px solid #CEA03C;':''; // signal MV de loin ; carte Réel : rien
   return`<div class="card card--c" onclick="openDetail('${s.id}')" style="${bordMV}${priCol?`border-right:3px solid ${priCol}`:''}">
     <div class="card-hdr">
       <span style="display:flex;align-items:center;gap:5px">
         <span class="card-code"${s.abandonne?' style="color:#8B0000"':''}>${codeAvecMedia(s, highlightText(s.code||'—',q), !!nc)}</span>${s.abandonne?'<span title="Sujet annulé" style="font-size:9px;color:#8B0000;border:1px solid #8B0000;border-radius:3px;padding:0 4px">⊘ annulé</span>':''}${nc?`<span title="${nc.replace(/"/g,'&quot;')}" style="font-size:10px;color:var(--text3);max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;vertical-align:bottom">${highlightText(nc,q)}</span>`:''}
-        ${s.retoursOuverts>0?`<span style="font-size:10px;background:var(--red);color:#fff;padding:1px 6px;border-radius:8px;font-family:var(--mono);font-weight:600">🔔 ${s.retoursOuverts}</span>`:''}
+        ${s.retoursOuverts>0?`<span style="font-size:10px;background:var(--alerte);color:#fff;padding:1px 6px;border-radius:8px;font-family:var(--mono);font-weight:600">🔔 ${s.retoursOuverts}</span>`:''}
       </span>
       <div style="display:flex;align-items:center;gap:6px">
         <span class="card-fmt" style="${s.média==='Maman Vogue'?'background:rgba(22,64,61,0.7);color:#9aa8a4':'color:'+col}">${s.format||'—'}</span>
@@ -10850,7 +10850,7 @@ async function appReload() {
       <div class="field"><div class="field-label">Code actuel</div><input type="password" id="cc-ancien" placeholder="Votre code actuel" style="font-size:13px;width:100%"></div>
       <div class="field"><div class="field-label">Nouveau code</div><input type="password" id="cc-nouveau" placeholder="Nouveau code (min. 4 caractères)" style="font-size:13px;width:100%"></div>
       <div class="field"><div class="field-label">Confirmer</div><input type="password" id="cc-confirm" placeholder="Répéter le nouveau code" style="font-size:13px;width:100%"></div>
-      <div id="cc-error" style="font-size:12px;color:var(--red);display:none"></div>
+      <div id="cc-error" style="font-size:12px;color:var(--alerte);display:none"></div>
     </div>
     <div style="padding:14px 20px;border-top:1px solid var(--border);display:flex;gap:8px;justify-content:flex-end">
       <button onclick="closeChangerCode()" class="nav-btn">Annuler</button>
