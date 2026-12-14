@@ -21,12 +21,12 @@ function _secret() {
 }
 
 // Signe un lien pour (code, sujetId). Lève si le secret manque (fail-closed : jamais de lien non signé).
-function signReview({ code, sujetId, ttlJours = TTL_JOURS_DEFAUT }) {
+function signReview({ code, sujetId, média, ttlJours = TTL_JOURS_DEFAUT }) {
   const secret = _secret();
   if (!secret) throw new Error('REVIEW_SIGN_SECRET manquant');
   if (!code || !sujetId) throw new Error('Paramètres manquants (code, sujetId)');
   const exp = Math.floor(Date.now() / 1000) + ttlJours * 86400;
-  const payload = Buffer.from(JSON.stringify({ c: String(code), i: String(sujetId), e: exp })).toString('base64url');
+  const payload = Buffer.from(JSON.stringify({ c: String(code), i: String(sujetId), e: exp, m: String(média || 'Réel Média') })).toString('base64url');
   const sig = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
   return payload + '.' + sig;
 }

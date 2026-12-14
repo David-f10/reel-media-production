@@ -3,21 +3,26 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Réel Média · Review</title>
+<title>Review</title>
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  /* Bascule média MV : marque dorée (alerte inchangée). Logo : .logo-mv visible seulement en media-mv. */
+  .logo-mv{display:none}
+  body.media-mv .logo-reel{display:none}
+  body.media-mv .logo-mv{display:inline-block;vertical-align:middle}
   :root {
     --bg: #08080F; --bg2: #0F0F1A; --bg3: #16161F; --bg4: #1E1E2A;
     --border: #1E1E2A; --border2: #2A2A3A;
     --text: #F0F0F5; --text2: #9898B0; --text3: #5A5A70;
-    --red: #E63946; --alerte: #E63946; --red-dim: rgba(230,57,70,0.12);
+    --red: #E63946; --alerte: #E63946; --red-dim: rgba(230,57,70,0.12); --alerte-dim: rgba(230,57,70,0.12);
     --green: #1D9E75; --green-dim: rgba(29,158,117,0.12);
     --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     --mono: 'SF Mono', 'Fira Code', monospace;
     --r: 6px; --rl: 10px;
   }
+  body.media-mv{--red:#CEA03C;--red-dim:rgba(206,160,60,0.14)} /* override APRÈS :root (la spécificité body.media-mv > :root décide de toute façon) */
   body { font-family: var(--font); background: var(--bg); color: var(--text); min-height: 100vh; }
 
   /* HEADER */
@@ -212,7 +217,7 @@
 <!-- HEADER -->
 <div class="header">
   <div class="header-logo">
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 633.6 641.7" style="height:28px;width:auto;border-radius:4px">
+    <svg class="logo-reel" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 633.6 641.7" style="height:28px;width:auto;border-radius:4px">
       <rect fill="#001349" width="633.6" height="641.7"/>
       <path fill="#ff451a" d="M337.28,382.47c-1.77-16.84-16.86-29.06-33.7-27.29l-158.58,16.67c-16.84,1.77-29.06,16.86-27.29,33.7h0c1.77,16.84,16.86,29.06,33.7,27.29l158.58-16.67c16.84-1.77,29.06-16.86,27.29-33.7h0Z"/>
       <g fill="#fff">
@@ -228,6 +233,84 @@
         <path d="M233.05,219.71l16.32-8.95c5.84-3.22,8.48-4.15,11.17-2.12,2.79,2.11,4.02,6.93,2.23,9.31-1.95,2.59-5.03,3.02-10.14,3.55l-18.71,1.79-.87-3.58Z"/>
       </g>
     </svg>
+    <svg class="logo-mv" style="height:28px;width:auto;border-radius:4px" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 160 160" preserveAspectRatio="xMidYMid meet" xmlns:c2pa="http://c2pa.org/manifest">
+<defs>
+<g>
+<g id="mvvh-glyph-0-0">
+<path d="M 23.03125 -15.59375 C 20.796875 -15.59375 18.625 -14.28125 17.484375 -12.328125 C 17 -14.28125 15.296875 -15.59375 13.09375 -15.59375 C 11.03125 -15.59375 9.109375 -14.5 7.890625 -12.875 L 8.171875 -15.4375 L 2.328125 -14.5625 L 0.796875 0 L 6.546875 0 L 7.734375 -11.4375 C 8.4375 -12.875 9.546875 -13.859375 10.515625 -13.859375 C 11.5 -13.859375 12.109375 -13.03125 11.984375 -11.921875 L 10.734375 0 L 16.484375 0 L 17.578125 -10.609375 C 17.609375 -10.859375 17.609375 -11.0625 17.609375 -11.28125 C 18.3125 -12.78125 19.484375 -13.859375 20.484375 -13.859375 C 21.4375 -13.859375 22.046875 -13.03125 21.953125 -11.921875 L 20.703125 0 L 26.453125 0 L 27.546875 -10.609375 C 27.859375 -13.484375 25.84375 -15.59375 23.03125 -15.59375 Z M 23.03125 -15.59375 "/>
+</g>
+<g id="mvvh-glyph-1-0">
+<path d="M 10.4375 -11.921875 L 10.3125 -10.71875 C 9.609375 -11.96875 8.203125 -12.765625 6.609375 -12.765625 C 3.609375 -12.765625 1.03125 -9.96875 0.625 -6.265625 C 0.21875 -2.546875 2.25 0.25 5.3125 0.25 C 6.890625 0.25 8.359375 -0.5 9.359375 -1.671875 L 9.1875 0 L 13.890625 0 L 15.21875 -12.640625 Z M 7.28125 -1.078125 C 5.859375 -1.078125 5.109375 -3.125 5.4375 -6.265625 C 5.78125 -9.359375 6.90625 -11.4375 8.28125 -11.4375 C 9.140625 -11.4375 9.84375 -10.734375 10.1875 -9.640625 L 9.484375 -2.75 C 8.890625 -1.703125 8.109375 -1.078125 7.28125 -1.078125 Z M 7.28125 -1.078125 "/>
+</g>
+<g id="mvvh-glyph-1-1">
+<path d="M 18.84375 -12.765625 C 17.015625 -12.765625 15.25 -11.6875 14.3125 -10.09375 C 13.921875 -11.6875 12.515625 -12.765625 10.71875 -12.765625 C 9.03125 -12.765625 7.453125 -11.859375 6.453125 -10.53125 L 6.6875 -12.640625 L 1.90625 -11.921875 L 0.65625 0 L 5.359375 0 L 6.328125 -9.359375 C 6.90625 -10.53125 7.8125 -11.34375 8.609375 -11.34375 C 9.40625 -11.34375 9.90625 -10.65625 9.8125 -9.765625 L 8.78125 0 L 13.484375 0 L 14.390625 -8.6875 C 14.421875 -8.890625 14.421875 -9.0625 14.421875 -9.234375 C 15 -10.46875 15.9375 -11.34375 16.765625 -11.34375 C 17.546875 -11.34375 18.046875 -10.65625 17.96875 -9.765625 L 16.953125 0 L 21.65625 0 L 22.546875 -8.6875 C 22.796875 -11.03125 21.15625 -12.765625 18.84375 -12.765625 Z M 18.84375 -12.765625 "/>
+</g>
+<g id="mvvh-glyph-1-2">
+<path d="M 10.859375 -12.765625 C 9.109375 -12.765625 7.453125 -11.921875 6.453125 -10.59375 L 6.6875 -12.640625 L 1.90625 -11.921875 L 0.65625 0 L 5.359375 0 L 6.359375 -9.5625 C 6.9375 -10.65625 7.890625 -11.390625 8.78125 -11.390625 C 9.59375 -11.390625 10.140625 -10.6875 10.015625 -9.765625 L 9.015625 0 L 13.71875 0 L 14.625 -8.6875 C 14.875 -11.015625 13.234375 -12.765625 10.859375 -12.765625 Z M 10.859375 -12.765625 "/>
+</g>
+<g id="mvvh-glyph-2-0">
+<path d="M 14.78125 -15.671875 L 10.03125 -4.796875 L 5.328125 -15.671875 L 0.25 -15.671875 L 7.109375 0 L 8.796875 0 L 15.671875 -15.671875 Z M 14.78125 -15.671875 "/>
+</g>
+<g id="mvvh-glyph-2-1">
+<path d="M 9.625 0.3125 C 14.46875 0.3125 18.171875 -3.203125 18.171875 -7.828125 C 18.171875 -12.46875 14.46875 -15.984375 9.625 -15.984375 C 4.734375 -15.984375 1.0625 -12.46875 1.0625 -7.828125 C 1.0625 -3.203125 4.734375 0.3125 9.625 0.3125 Z M 9.625 -0.3125 C 7.359375 -0.3125 5.984375 -3.140625 5.984375 -7.828125 C 5.984375 -12.53125 7.359375 -15.34375 9.625 -15.34375 C 11.84375 -15.34375 13.25 -12.53125 13.25 -7.828125 C 13.25 -3.140625 11.84375 -0.3125 9.625 -0.3125 Z M 9.625 -0.3125 "/>
+</g>
+<g id="mvvh-glyph-2-2">
+<path d="M 13.0625 -15 L 13.0625 -13.3125 C 11.96875 -14.90625 10.0625 -15.984375 7.953125 -15.984375 C 4.078125 -15.984375 1.0625 -12.46875 1.0625 -7.828125 C 1.0625 -3.203125 4.109375 0.3125 8.015625 0.3125 C 10.0625 0.3125 11.90625 -0.65625 13.0625 -2.15625 L 13.0625 2.09375 C 13.0625 4.453125 10.96875 6.203125 8.046875 6.203125 C 5.359375 6.203125 3.265625 4.640625 3.265625 2.5 L 2.59375 2.5 C 2.59375 5.171875 5.609375 7.203125 9.5 7.203125 C 14.3125 7.203125 17.859375 4.453125 17.859375 0.78125 L 17.859375 -15.828125 Z M 9.78125 -1.0625 C 7.484375 -1.0625 5.984375 -3.765625 5.984375 -7.828125 C 5.984375 -11.875 7.484375 -14.5625 9.6875 -14.5625 C 11.03125 -14.5625 12.3125 -13.5625 13.0625 -11.96875 L 13.0625 -3.546875 C 12.3125 -2 11.125 -1.0625 9.78125 -1.0625 Z M 9.78125 -1.0625 "/>
+</g>
+<g id="mvvh-glyph-2-3">
+<path d="M 12.46875 -15 L 12.46875 -4.078125 C 11.78125 -2.375 10.375 -1.21875 8.984375 -1.21875 C 7.578125 -1.21875 6.578125 -2.3125 6.578125 -3.765625 L 6.578125 -15.828125 L 1.78125 -15 L 1.78125 -4.890625 C 1.78125 -1.875 4.109375 0.3125 7.109375 0.3125 C 9.328125 0.3125 11.40625 -0.90625 12.46875 -2.71875 L 12.46875 0 L 17.265625 0 L 17.265625 -15.828125 Z M 12.46875 -15 "/>
+</g>
+<g id="mvvh-glyph-2-4">
+<path d="M 11.34375 -0.5625 C 7.953125 -0.5625 6.046875 -3.09375 5.984375 -8.171875 L 17.171875 -8.171875 C 17.171875 -12.625 13.90625 -15.984375 9.359375 -15.984375 C 4.734375 -15.984375 1.0625 -12.46875 1.0625 -7.859375 C 1.0625 -3.203125 4.796875 0.3125 10.0625 0.3125 C 13.09375 0.3125 15.734375 -1.03125 16.703125 -3.03125 L 15.984375 -3.03125 C 15.03125 -1.5 13.28125 -0.5625 11.34375 -0.5625 Z M 9.4375 -15.34375 C 11.375 -15.34375 12.5625 -12.875 12.65625 -8.796875 L 5.984375 -8.796875 C 6.078125 -12.625 7.359375 -15.34375 9.4375 -15.34375 Z M 9.4375 -15.34375 "/>
+</g>
+</g>
+<clipPath id="mvvh-clip-0">
+<path clip-rule="nonzero" d="M 0.00390625 0.304688 L 99.203125 0.304688 L 99.203125 34.402344 L 0.00390625 34.402344 Z M 0.00390625 0.304688 "/>
+</clipPath>
+<clipPath id="mvvh-clip-1">
+<path clip-rule="nonzero" d="M 0.00390625 10 L 28 10 L 28 27 L 0.00390625 27 Z M 0.00390625 10 "/>
+</clipPath>
+<clipPath id="mvvh-clip-2">
+<rect x="0" y="0" width="100" height="35"/>
+</clipPath>
+<g id="mvvh-source-6" clip-path="url(#mvvh-clip-2)">
+<g clip-path="url(#mvvh-clip-1)">
+<g fill="#FFF6F3" fill-opacity="1">
+<use xlink:href="#mvvh-glyph-0-0" x="0.0015" y="26.2988"/>
+</g>
+</g>
+<g fill="#FFF6F3" fill-opacity="1">
+<use xlink:href="#mvvh-glyph-1-0" x="28.6567" y="26.2988"/>
+<use xlink:href="#mvvh-glyph-1-1" x="44.498348" y="26.2988"/>
+</g>
+<g fill="#FFF6F3" fill-opacity="1">
+<use xlink:href="#mvvh-glyph-1-0" x="67.847886" y="26.2988"/>
+<use xlink:href="#mvvh-glyph-1-2" x="83.689534" y="26.2988"/>
+</g>
+</g>
+<clipPath id="mvvh-clip-3">
+<rect x="0" y="0" width="100" height="35"/>
+</clipPath>
+<g id="mvvh-source-8" clip-path="url(#mvvh-clip-3)">
+<g clip-path="url(#mvvh-clip-0)">
+<use xlink:href="#mvvh-source-6"/>
+</g>
+</g>
+</defs>
+<rect x="-16" y="-16" width="192" height="192" fill="#16403D" fill-opacity="1"/>
+<use xlink:href="#mvvh-source-8" transform="matrix(1, 0, 0, 1, 24, 53)"/>
+<g fill="#CEA03C" fill-opacity="1">
+<use xlink:href="#mvvh-glyph-2-0" x="44.5688" y="98.8301"/>
+</g>
+<g fill="#CEA03C" fill-opacity="1">
+<use xlink:href="#mvvh-glyph-2-1" x="59.326879" y="98.8301"/>
+</g>
+<g fill="#CEA03C" fill-opacity="1">
+<use xlink:href="#mvvh-glyph-2-2" x="78.753649" y="98.8301"/>
+<use xlink:href="#mvvh-glyph-2-3" x="98.556421" y="98.8301"/>
+<use xlink:href="#mvvh-glyph-2-4" x="117.79519" y="98.8301"/>
+</g>
+</svg>
     <span class="header-tag">Review</span>
   </div>
   <div class="header-user" id="header-user"></div>
@@ -290,7 +373,7 @@
 <div class="id-screen" id="id-screen">
   <div class="id-card">
     <div class="id-logo-wrap">
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 633.6 641.7" style="height:44px;width:auto;border-radius:6px">
+    <svg class="logo-reel" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 633.6 641.7" style="height:44px;width:auto;border-radius:6px">
       <rect fill="#001349" width="633.6" height="641.7"/>
       <path fill="#ff451a" d="M337.28,382.47c-1.77-16.84-16.86-29.06-33.7-27.29l-158.58,16.67c-16.84,1.77-29.06,16.86-27.29,33.7h0c1.77,16.84,16.86,29.06,33.7,27.29l158.58-16.67c16.84-1.77,29.06-16.86,27.29-33.7h0Z"/>
       <g fill="#fff">
@@ -306,8 +389,86 @@
         <path d="M233.05,219.71l16.32-8.95c5.84-3.22,8.48-4.15,11.17-2.12,2.79,2.11,4.02,6.93,2.23,9.31-1.95,2.59-5.03,3.02-10.14,3.55l-18.71,1.79-.87-3.58Z"/>
       </g>
     </svg>
+    <svg class="logo-mv" style="height:44px;width:auto;border-radius:6px" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 160 160" preserveAspectRatio="xMidYMid meet" xmlns:c2pa="http://c2pa.org/manifest">
+<defs>
+<g>
+<g id="mvvi-glyph-0-0">
+<path d="M 23.03125 -15.59375 C 20.796875 -15.59375 18.625 -14.28125 17.484375 -12.328125 C 17 -14.28125 15.296875 -15.59375 13.09375 -15.59375 C 11.03125 -15.59375 9.109375 -14.5 7.890625 -12.875 L 8.171875 -15.4375 L 2.328125 -14.5625 L 0.796875 0 L 6.546875 0 L 7.734375 -11.4375 C 8.4375 -12.875 9.546875 -13.859375 10.515625 -13.859375 C 11.5 -13.859375 12.109375 -13.03125 11.984375 -11.921875 L 10.734375 0 L 16.484375 0 L 17.578125 -10.609375 C 17.609375 -10.859375 17.609375 -11.0625 17.609375 -11.28125 C 18.3125 -12.78125 19.484375 -13.859375 20.484375 -13.859375 C 21.4375 -13.859375 22.046875 -13.03125 21.953125 -11.921875 L 20.703125 0 L 26.453125 0 L 27.546875 -10.609375 C 27.859375 -13.484375 25.84375 -15.59375 23.03125 -15.59375 Z M 23.03125 -15.59375 "/>
+</g>
+<g id="mvvi-glyph-1-0">
+<path d="M 10.4375 -11.921875 L 10.3125 -10.71875 C 9.609375 -11.96875 8.203125 -12.765625 6.609375 -12.765625 C 3.609375 -12.765625 1.03125 -9.96875 0.625 -6.265625 C 0.21875 -2.546875 2.25 0.25 5.3125 0.25 C 6.890625 0.25 8.359375 -0.5 9.359375 -1.671875 L 9.1875 0 L 13.890625 0 L 15.21875 -12.640625 Z M 7.28125 -1.078125 C 5.859375 -1.078125 5.109375 -3.125 5.4375 -6.265625 C 5.78125 -9.359375 6.90625 -11.4375 8.28125 -11.4375 C 9.140625 -11.4375 9.84375 -10.734375 10.1875 -9.640625 L 9.484375 -2.75 C 8.890625 -1.703125 8.109375 -1.078125 7.28125 -1.078125 Z M 7.28125 -1.078125 "/>
+</g>
+<g id="mvvi-glyph-1-1">
+<path d="M 18.84375 -12.765625 C 17.015625 -12.765625 15.25 -11.6875 14.3125 -10.09375 C 13.921875 -11.6875 12.515625 -12.765625 10.71875 -12.765625 C 9.03125 -12.765625 7.453125 -11.859375 6.453125 -10.53125 L 6.6875 -12.640625 L 1.90625 -11.921875 L 0.65625 0 L 5.359375 0 L 6.328125 -9.359375 C 6.90625 -10.53125 7.8125 -11.34375 8.609375 -11.34375 C 9.40625 -11.34375 9.90625 -10.65625 9.8125 -9.765625 L 8.78125 0 L 13.484375 0 L 14.390625 -8.6875 C 14.421875 -8.890625 14.421875 -9.0625 14.421875 -9.234375 C 15 -10.46875 15.9375 -11.34375 16.765625 -11.34375 C 17.546875 -11.34375 18.046875 -10.65625 17.96875 -9.765625 L 16.953125 0 L 21.65625 0 L 22.546875 -8.6875 C 22.796875 -11.03125 21.15625 -12.765625 18.84375 -12.765625 Z M 18.84375 -12.765625 "/>
+</g>
+<g id="mvvi-glyph-1-2">
+<path d="M 10.859375 -12.765625 C 9.109375 -12.765625 7.453125 -11.921875 6.453125 -10.59375 L 6.6875 -12.640625 L 1.90625 -11.921875 L 0.65625 0 L 5.359375 0 L 6.359375 -9.5625 C 6.9375 -10.65625 7.890625 -11.390625 8.78125 -11.390625 C 9.59375 -11.390625 10.140625 -10.6875 10.015625 -9.765625 L 9.015625 0 L 13.71875 0 L 14.625 -8.6875 C 14.875 -11.015625 13.234375 -12.765625 10.859375 -12.765625 Z M 10.859375 -12.765625 "/>
+</g>
+<g id="mvvi-glyph-2-0">
+<path d="M 14.78125 -15.671875 L 10.03125 -4.796875 L 5.328125 -15.671875 L 0.25 -15.671875 L 7.109375 0 L 8.796875 0 L 15.671875 -15.671875 Z M 14.78125 -15.671875 "/>
+</g>
+<g id="mvvi-glyph-2-1">
+<path d="M 9.625 0.3125 C 14.46875 0.3125 18.171875 -3.203125 18.171875 -7.828125 C 18.171875 -12.46875 14.46875 -15.984375 9.625 -15.984375 C 4.734375 -15.984375 1.0625 -12.46875 1.0625 -7.828125 C 1.0625 -3.203125 4.734375 0.3125 9.625 0.3125 Z M 9.625 -0.3125 C 7.359375 -0.3125 5.984375 -3.140625 5.984375 -7.828125 C 5.984375 -12.53125 7.359375 -15.34375 9.625 -15.34375 C 11.84375 -15.34375 13.25 -12.53125 13.25 -7.828125 C 13.25 -3.140625 11.84375 -0.3125 9.625 -0.3125 Z M 9.625 -0.3125 "/>
+</g>
+<g id="mvvi-glyph-2-2">
+<path d="M 13.0625 -15 L 13.0625 -13.3125 C 11.96875 -14.90625 10.0625 -15.984375 7.953125 -15.984375 C 4.078125 -15.984375 1.0625 -12.46875 1.0625 -7.828125 C 1.0625 -3.203125 4.109375 0.3125 8.015625 0.3125 C 10.0625 0.3125 11.90625 -0.65625 13.0625 -2.15625 L 13.0625 2.09375 C 13.0625 4.453125 10.96875 6.203125 8.046875 6.203125 C 5.359375 6.203125 3.265625 4.640625 3.265625 2.5 L 2.59375 2.5 C 2.59375 5.171875 5.609375 7.203125 9.5 7.203125 C 14.3125 7.203125 17.859375 4.453125 17.859375 0.78125 L 17.859375 -15.828125 Z M 9.78125 -1.0625 C 7.484375 -1.0625 5.984375 -3.765625 5.984375 -7.828125 C 5.984375 -11.875 7.484375 -14.5625 9.6875 -14.5625 C 11.03125 -14.5625 12.3125 -13.5625 13.0625 -11.96875 L 13.0625 -3.546875 C 12.3125 -2 11.125 -1.0625 9.78125 -1.0625 Z M 9.78125 -1.0625 "/>
+</g>
+<g id="mvvi-glyph-2-3">
+<path d="M 12.46875 -15 L 12.46875 -4.078125 C 11.78125 -2.375 10.375 -1.21875 8.984375 -1.21875 C 7.578125 -1.21875 6.578125 -2.3125 6.578125 -3.765625 L 6.578125 -15.828125 L 1.78125 -15 L 1.78125 -4.890625 C 1.78125 -1.875 4.109375 0.3125 7.109375 0.3125 C 9.328125 0.3125 11.40625 -0.90625 12.46875 -2.71875 L 12.46875 0 L 17.265625 0 L 17.265625 -15.828125 Z M 12.46875 -15 "/>
+</g>
+<g id="mvvi-glyph-2-4">
+<path d="M 11.34375 -0.5625 C 7.953125 -0.5625 6.046875 -3.09375 5.984375 -8.171875 L 17.171875 -8.171875 C 17.171875 -12.625 13.90625 -15.984375 9.359375 -15.984375 C 4.734375 -15.984375 1.0625 -12.46875 1.0625 -7.859375 C 1.0625 -3.203125 4.796875 0.3125 10.0625 0.3125 C 13.09375 0.3125 15.734375 -1.03125 16.703125 -3.03125 L 15.984375 -3.03125 C 15.03125 -1.5 13.28125 -0.5625 11.34375 -0.5625 Z M 9.4375 -15.34375 C 11.375 -15.34375 12.5625 -12.875 12.65625 -8.796875 L 5.984375 -8.796875 C 6.078125 -12.625 7.359375 -15.34375 9.4375 -15.34375 Z M 9.4375 -15.34375 "/>
+</g>
+</g>
+<clipPath id="mvvi-clip-0">
+<path clip-rule="nonzero" d="M 0.00390625 0.304688 L 99.203125 0.304688 L 99.203125 34.402344 L 0.00390625 34.402344 Z M 0.00390625 0.304688 "/>
+</clipPath>
+<clipPath id="mvvi-clip-1">
+<path clip-rule="nonzero" d="M 0.00390625 10 L 28 10 L 28 27 L 0.00390625 27 Z M 0.00390625 10 "/>
+</clipPath>
+<clipPath id="mvvi-clip-2">
+<rect x="0" y="0" width="100" height="35"/>
+</clipPath>
+<g id="mvvi-source-6" clip-path="url(#mvvi-clip-2)">
+<g clip-path="url(#mvvi-clip-1)">
+<g fill="#FFF6F3" fill-opacity="1">
+<use xlink:href="#mvvi-glyph-0-0" x="0.0015" y="26.2988"/>
+</g>
+</g>
+<g fill="#FFF6F3" fill-opacity="1">
+<use xlink:href="#mvvi-glyph-1-0" x="28.6567" y="26.2988"/>
+<use xlink:href="#mvvi-glyph-1-1" x="44.498348" y="26.2988"/>
+</g>
+<g fill="#FFF6F3" fill-opacity="1">
+<use xlink:href="#mvvi-glyph-1-0" x="67.847886" y="26.2988"/>
+<use xlink:href="#mvvi-glyph-1-2" x="83.689534" y="26.2988"/>
+</g>
+</g>
+<clipPath id="mvvi-clip-3">
+<rect x="0" y="0" width="100" height="35"/>
+</clipPath>
+<g id="mvvi-source-8" clip-path="url(#mvvi-clip-3)">
+<g clip-path="url(#mvvi-clip-0)">
+<use xlink:href="#mvvi-source-6"/>
+</g>
+</g>
+</defs>
+<rect x="-16" y="-16" width="192" height="192" fill="#16403D" fill-opacity="1"/>
+<use xlink:href="#mvvi-source-8" transform="matrix(1, 0, 0, 1, 24, 53)"/>
+<g fill="#CEA03C" fill-opacity="1">
+<use xlink:href="#mvvi-glyph-2-0" x="44.5688" y="98.8301"/>
+</g>
+<g fill="#CEA03C" fill-opacity="1">
+<use xlink:href="#mvvi-glyph-2-1" x="59.326879" y="98.8301"/>
+</g>
+<g fill="#CEA03C" fill-opacity="1">
+<use xlink:href="#mvvi-glyph-2-2" x="78.753649" y="98.8301"/>
+<use xlink:href="#mvvi-glyph-2-3" x="98.556421" y="98.8301"/>
+<use xlink:href="#mvvi-glyph-2-4" x="117.79519" y="98.8301"/>
+</g>
+</svg>
     </div>
-    <div class="id-title" style="margin-top:12px">Réel Média · Review</div>
+    <div class="id-title" style="margin-top:12px"><span class="media-nom">Réel Média</span> · Review</div>
     <div class="id-sub">Identifiez-vous pour accéder à la vidéo et laisser vos retours.</div>
     <div class="id-label">Prénom *</div>
     <input type="text" class="form-input" id="id-prenom" placeholder="Votre prénom" onkeydown="if(event.key==='Enter')identifier()">
@@ -323,7 +484,7 @@
   <div class="popup-card">
     <div class="popup-icon">✅</div>
     <div class="popup-title">Retours envoyés !</div>
-    <div class="popup-sub">Merci pour vos retours.<br>L'équipe Réel Média va les prendre en compte pour la prochaine version.<br><br><span style="font-size:11px;color:var(--text3)">Vous pouvez fermer cet onglet.</span></div>
+    <div class="popup-sub">Merci pour vos retours.<br>L'équipe <span class="media-nom">Réel Média</span> va les prendre en compte pour la prochaine version.<br><br><span style="font-size:11px;color:var(--text3)">Vous pouvez fermer cet onglet.</span></div>
     <button class="popup-btn" onclick="fermerPopup('popup-final')">Fermer</button>
   </div>
 </div>
@@ -333,7 +494,7 @@
   <div class="popup-card">
     <div class="popup-icon">🎉</div>
     <div class="popup-title">Valider cette version ?</div>
-    <div class="popup-sub" id="popup-valider-sub">Vous confirmez que cette version est approuvée. L'équipe Réel Média sera notifiée.</div>
+    <div class="popup-sub" id="popup-valider-sub">Vous confirmez que cette version est approuvée. L'équipe <span class="media-nom">Réel Média</span> sera notifiée.</div>
     <div id="popup-valider-warn" style="display:none;font-size:12px;color:var(--amber);background:rgba(239,159,39,0.12);border:1px solid var(--amber);border-radius:var(--r);padding:8px 10px;margin-bottom:16px;line-height:1.4"></div>
     <div style="display:flex;gap:8px;margin-top:4px">
       <button class="popup-btn" onclick="fermerPopup('popup-valider')" style="flex:1">Annuler</button>
@@ -378,6 +539,7 @@ let versionsDisponibles = [];
 // Jeton de review signé (2/3b) : lu depuis l'URL (&t=…) et envoyé en en-tête à CHAQUE appel du proxy.
 // C'est lui qui autorise, borné à CE sujet. Sans jeton valide, le proxy refuse (401).
 let reviewToken = '';
+let reviewMedia = 'Réel Média'; // média lu du jeton signé (affichage uniquement) ; absent → Réel
 
 async function api(endpoint, method='GET', body=null) {
   const res = await fetch(`/.netlify/functions/notion?path=${encodeURIComponent(endpoint)}`, {
@@ -397,6 +559,10 @@ function getParams() {
   versionActive = p.get('v') || 'V1';
   videoUrl = decodeURIComponent(p.get('url') || '');
   reviewToken = p.get('t') || '';
+  try { const _pl = reviewToken.split('.')[0]; if(_pl){ const _j = JSON.parse(decodeURIComponent(escape(atob(_pl.replace(/-/g,'+').replace(/_/g,'/'))))); if(_j && _j.m) reviewMedia = _j.m; } } catch(_){} // ⛔ affichage seul — la signature reste vérifiée serveur
+  document.body.classList.toggle('media-mv', reviewMedia === 'Maman Vogue');
+  document.querySelectorAll('.media-nom').forEach(e => { e.textContent = reviewMedia; });
+  document.title = (sujetCode ? sujetCode + ' · ' : '') + reviewMedia + ' · Review';
 }
 
 function toEmbedUrl(url) {
@@ -593,7 +759,7 @@ async function init() {
       document.getElementById('vi-code').textContent = sujetCode;
       document.getElementById('vi-titre').textContent = titre;
       document.getElementById('video-info').style.display = 'flex';
-      document.title = `${sujetCode} · Réel Média · Review`;
+      document.title = `${sujetCode} · ${reviewMedia} · Review`;
 
       // Versions disponibles depuis les liens
       versionsDisponibles = [];
@@ -760,7 +926,7 @@ function ligneHisto(r){
       ${cat?`<span class="r-cat">${escapeHtml(cat)}</span>`:''}
       ${brouillon?'<span class="r-etat" style="color:#EF9F27;border:1px solid rgba(239,159,39,0.4)">brouillon · non envoyé</span>':badgeEtatRetour(statut)}
     </div>
-    ${nomDem?`<div class="r-auteur">${escapeHtml(nomDem)}</div>`:(!(pr['Déposé en ligne']?.checkbox)?`<div class="r-transmis">transmis par Réel Média</div>`:'')}
+    ${nomDem?`<div class="r-auteur">${escapeHtml(nomDem)}</div>`:(!(pr['Déposé en ligne']?.checkbox)?`<div class="r-transmis">transmis par ${reviewMedia}</div>`:'')}
     ${descPliable(desc)}
     ${(statut==='⛔ Impossible' && raison)?`<div class="r-raison">${escapeHtml(raison)}</div>`:''}
     ${reform?`<div class="r-reform"><span class="r-reform-by">↳ Reformulé par ${escapeHtml(reformPar||"l'équipe")}</span>${tcReform?` <span class="r-tc">${escapeHtml(tcReform)}</span>`:''}<div style="margin-top:2px">${escapeHtml(reform)}</div></div>`:''}
@@ -1028,7 +1194,7 @@ async function notifierEquipe(type, message) {
 
 function ouvrirValidation() {
   document.getElementById('popup-valider-sub').textContent =
-    `Vous confirmez que la ${versionActive} de ${sujetCode} est approuvée. L'équipe Réel Média sera notifiée.`;
+    `Vous confirmez que la ${versionActive} de ${sujetCode} est approuvée. L'équipe ${reviewMedia} sera notifiée.`;
   // Avertissement (PAS un blocage) si des retours ouverts existent — même critère que confirmerEnvoi
   const nbOuverts = tousRetours.filter(r => (r.properties.Statut?.select?.name||'Ouvert') !== 'Corrigé').length;
   const warn = document.getElementById('popup-valider-warn');
@@ -1131,7 +1297,7 @@ if(!sujetCode || !videoUrl) {
   document.getElementById('id-screen').innerHTML = `<div class="id-card" style="text-align:center">
     <div style="font-size:32px;margin-bottom:12px">❌</div>
     <div class="id-title" style="color:var(--alerte)">Lien invalide</div>
-    <div class="id-sub">Ce lien de visionnage est invalide ou expiré.<br>Contactez l'équipe Réel Média.</div>
+    <div class="id-sub">Ce lien de visionnage est invalide ou expiré.<br>Contactez l'équipe <span class="media-nom">Réel Média</span>.</div>
   </div>`;
 } else {
   const saved = sessionStorage.getItem('review-nom');
