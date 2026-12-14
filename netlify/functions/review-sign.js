@@ -55,7 +55,7 @@ exports.handler = async (event) => {
   }
 
   try {
-    const t = signReview({ code, sujetId });
+    const t = signReview({ code, sujetId, média: String(body.média || 'Réel Média') });
     return { statusCode: 200, headers, body: JSON.stringify({ ok: true, t }) };
   } catch (e) {
     return { statusCode: 500, headers, body: JSON.stringify({ ok: false, error: 'Signature impossible' }) };

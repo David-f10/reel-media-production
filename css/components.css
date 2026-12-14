@@ -36,7 +36,7 @@
 .step-hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
 .step-ttl{font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:0.08em}
 .pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:4px;font-size:10px;font-weight:500;white-space:nowrap}
-.p-red{background:var(--red-dim);color:var(--alerte)}
+.p-red{background:var(--alerte-dim);color:var(--alerte)}
 .p-green{background:var(--green-dim);color:var(--green)}
 .p-amber{background:var(--amber-dim);color:var(--amber)}
 .p-gray{background:var(--bg4);color:var(--text3)}
