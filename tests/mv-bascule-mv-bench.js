@@ -42,6 +42,19 @@ const tok = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url') + '.
       ok('⛔ #6 (statique) : logo MV inséré aux DEUX emplacements (mvvh- en-tête + mvvi- accueil)', /id="mvvh-glyph-0-0"/.test(rev) && /id="mvvi-glyph-0-0"/.test(rev));
     }
 
+    // ── SIGNATURE (fonction pure, hors ligne) : le média voyage DANS la charge signée ──
+    // Sans ce mordant, retirer `m` de _review.js passerait inaperçu → tous les liens MV s'afficheraient en Réel.
+    {
+      process.env.REVIEW_SIGN_SECRET = process.env.REVIEW_SIGN_SECRET || 'x'.repeat(40);
+      const { signReview, verifyReview } = require(path.join(ROOT, 'netlify/functions/_review.js'));
+      const mOf = (t) => { try { return JSON.parse(Buffer.from(t.split('.')[0], 'base64url').toString('utf8')).m; } catch (_) { return undefined; } };
+      const tMv = signReview({ code: 'FMV1', sujetId: 's1', média: 'Maman Vogue' });
+      const tDefaut = signReview({ code: 'M1', sujetId: 's2' });
+      ok('⛔ SIGNATURE : signReview(média=Maman Vogue) → charge signée contient m === « Maman Vogue » [' + mOf(tMv) + ']', mOf(tMv) === 'Maman Vogue');
+      ok('⛔ SIGNATURE : signReview sans média → m === « Réel Média » (défaut) [' + mOf(tDefaut) + ']', mOf(tDefaut) === 'Réel Média');
+      ok('⛔ SIGNATURE : le jeton reste vérifiable (verifyReview le passe)', verifyReview(tMv).ok === true);
+    }
+
     await page.goto(base);
     await page.waitForFunction(() => typeof cardHTML === 'function', { timeout: 8000 });
 
