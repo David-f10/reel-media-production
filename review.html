@@ -563,6 +563,9 @@ function getParams() {
   document.body.classList.toggle('media-mv', reviewMedia === 'Maman Vogue');
   document.querySelectorAll('.media-nom').forEach(e => { e.textContent = reviewMedia; });
   document.title = (sujetCode ? sujetCode + ' · ' : '') + reviewMedia + ' · Review';
+  // Icône d'onglet média-aware : seul rel="icon" bascule (apple-touch-icon hors périmètre). Le <link> statique
+  // garde le chemin RÉEL en repli (lien Réel ou ancien jeton sans m) ; des FICHIERS, jamais data:/SVG.
+  if(reviewMedia === 'Maman Vogue'){ const _ic = document.querySelector('link[rel="icon"]'); if(_ic) _ic.href = '/favicon-mv-32.png'; }
 }
 
 function toEmbedUrl(url) {
