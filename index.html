@@ -1806,6 +1806,7 @@ const NOTIF_ICONS = {
   v1_deposee: '🎬',
   v2_deposee: '🎬',
   v3_deposee: '🎬',
+  livrable_depose: '📦',
   retour: '📋',
   retour_corrige: '✅',
   commentaire: '💬',
@@ -3566,15 +3567,35 @@ async function restaurerSujet(id) {
 }
 
 // ─── LIVRABLES INTERNE ───
+// Clé sujetId|Ln → dernière valeur notifiée. RÉSERVÉE AVANT l'await : le champ livrable a DEUX gestionnaires
+// (onblur + Entrée→this.blur()) → saveLivrable peut partir 2× avant que le 1er PATCH résolve ; s[key] vaut encore
+// l'ancienne valeur, les deux passent la garde `val === s[key]`. Hors DOM → immunisée au re-render.
+// ⚠️ updateVersionUrl a la même garde mais la pose APRÈS l'await (défaut latent, non corrigé ici) ; lui n'a qu'un
+//    seul gestionnaire (onblur) donc la course ne s'y déclenche pas.
+const _lienLivrableNotifie = {};
 async function saveLivrable(sujetId, n, val) {
   const s = sujets.find(s => s.id === sujetId);
   if(!s) return;
   const key = `livrable${n}`;
   if(val === (s[key]||'')) return;
+  const ck = sujetId + '|L' + n;
+  const dejaNotifie = _lienLivrableNotifie[ck] === val; // course : un 2e appel voit la valeur déjà réservée
+  _lienLivrableNotifie[ck] = val;                        // ⛔ réservé AVANT l'await
   try {
     await api('/pages/'+sujetId,'PATCH',{properties:{[`Livrable L${n}`]:{url: val||null}}});
-  } catch(e) { montrerErreurEcriture('Enregistrement du livrable', e); return; }
+  } catch(e) { _lienLivrableNotifie[ck] = (s[key]||''); montrerErreurEcriture('Enregistrement du livrable', e); return; }
   s[key] = val; // mémoire mise à jour APRÈS l'écriture réussie
+  // Notifie le chef (modèle updateVersionUrl) : renseigné et ≠ auteur. Média = s.média (Réel ET Maman Vogue).
+  // ⚠️ type 'livrable_depose' : option Notion à créer par David, sinon la notif échoue (comme la colonne Média).
+  if(!dejaNotifie) {
+    await avecLotNotifs(async () => {
+      if(s.chef && currentUser && s.chef !== currentUser.nom) {
+        await createNotif('livrable_depose', sujetId, s.code, s.titre, s.chef, currentUser.nom,
+          `${currentUser.nom} a déposé le livrable ${n} sur ${s.code} — ${s.titre}`, s.média);
+        loadNotifs();
+      }
+    });
+  }
   openDetail(sujetId);
 }
 
@@ -8407,6 +8428,7 @@ async function loadActiviteDashboard() {
       v1_deposee: {icon:'🎬', color:'var(--amber)'},
       v2_deposee: {icon:'🎬', color:'var(--amber)'},
       v3_deposee: {icon:'🎬', color:'var(--amber)'},
+      livrable_depose: {icon:'📦', color:'var(--purple)'},
       version_validee: {icon:'✔️', color:'var(--green)'},
     };
 

@@ -79,7 +79,7 @@ const horsLot = appels.filter(p => !dedansLot(p)).map(p => ligneDe(SRC, p));
 console.log('\n\x1b[1mGarde-fou : chaque createNotif( dans un lot avecLotNotifs\x1b[0m');
 ok('⛔ ANTI-FAUX-VERT : tous les lots se referment (automate fiable)', !perdu);
 ok('au moins un lot détecté (sanity : l\'automate trouve bien les lots)', lots.length > 0);
-ok('appels createNotif détectés (sanity : exactement 30 attendus) : ' + appels.length, appels.length === 30);
+ok('appels createNotif détectés (sanity : exactement 31 attendus) : ' + appels.length, appels.length === 31);
 ok('⛔ AUCUN createNotif hors lot' + (horsLot.length ? ' — lignes : ' + horsLot.join(', ') : ''), horsLot.length === 0);
 
 console.log('\n' + (fails ? '\x1b[31m' + fails + ' FAIL' : '\x1b[32mTOUT VERT') + '\x1b[0m');
