@@ -1182,7 +1182,7 @@ function openDetail(id, forcePadOpen=false){
   document.getElementById('ov-detail').classList.toggle('media-mv', (s.média||'Réel Média')==='Maman Vogue'); // bascule or MV (toggle, pas add : conteneur réutilisé)
   _detailSujetId = id;
   masquerConflitFiche(); // nouvelle fiche (ou rechargement) = nouveau contexte
-  demarrerPollingFiche();       // polling ciblé 18 s tant que la fiche est ouverte (stop d'abord — jamais de cumul)
+  demarrerPollingFiche();       // polling ciblé 60 s tant que la fiche est ouverte (stop d'abord — jamais de cumul)
   relireFicheOuverte();         // (b) fire-and-forget : ne jamais ouvrir sur du périmé (anti-boucle 5 s intégré)
   const sfLabel = s.sousFormat === 'Décli' ? 'Décli '+(s.declinaisonNum||'?') : s.sousFormat;
   const sfSpan = sfLabel ? ` <span style="color:var(--amber);font-size:10px">${sfLabel}</span>` : '';
@@ -3776,7 +3776,7 @@ async function copierLienClient(sujetId, version, lienVideo) {
 }
 
 // État « bloc des autres versions déplié/replié » sur la fiche — variable MODULE (jamais DOM :
-// loadRetours est rappelé à chaque action ET par le polling 18s/60s, un état DOM serait écrasé).
+// loadRetours est rappelé à chaque action ET par le polling de la fiche, un état DOM serait écrasé).
 let _retoursAutresDeplie = {};
 function toggleRetoursAutres(sujetId) { _retoursAutresDeplie[sujetId] = !_retoursAutresDeplie[sujetId]; loadRetours(sujetId); }
 
@@ -5384,7 +5384,7 @@ let _derniereActivite = Date.now(); // horodatage de la dernière interaction ut
 // ⚠️ CONNU/ASSUMÉ : _derniereActivite n'est nourrie que par pointerdown/keydown (écouteur plus bas) ; le défilement
 //    trackpad ne compte pas. Lire une longue fiche sans cliquer → inactif à 10 min ; le 1er clic rafraîchit aussitôt.
 const SEUIL_INACTIF = 10 * 60 * 1000;
-const INTERVALLE_POLL = 120000; // notifs + auto-refresh : 120 s (était 60). La fiche garde 18 s (bornée + couverte par la pause).
+const INTERVALLE_POLL = 120000; // notifs + auto-refresh : 120 s (était 60). La fiche est à 60 s (était 18 ; bornée + couverte par la pause).
 function estInactif() { return (Date.now() - _derniereActivite) > SEUIL_INACTIF; }
 // Réveil : appel immédiat UNIQUEMENT sur la transition inactif→actif (jamais à chaque événement). On lit l'état
 // AVANT de remettre l'horloge, donc le 1er clic après la pause réveille, et les suivants non (on n'est plus inactif).
@@ -5543,10 +5543,10 @@ async function relireFicheOuverte() {
   else refreshDetail(id);
 }
 
-// (g) Polling ciblé : tant qu'une fiche est ouverte, relire CETTE page toutes les 18 s.
+// (g) Polling ciblé : tant qu'une fiche est ouverte, relire CETTE page toutes les 60 s.
 function demarrerPollingFiche() {
   stopPollingFiche();
-  _ficheTimer = setInterval(fichePollTick, 18000);
+  _ficheTimer = setInterval(fichePollTick, 60000);
 }
 function stopPollingFiche() {
   if(_ficheTimer) { clearInterval(_ficheTimer); _ficheTimer = null; }
@@ -5559,7 +5559,7 @@ async function fichePollTick() {
   const res = await relireSujet(_detailSujetId);
   if(!res.changed) return;
   if(ficheEnEdition(_detailSujetId)) montrerConflitFiche(res); // fiche et saisie INTACTES
-  else refreshDetail(_detailSujetId);                          // lecture seule : convergence ≤ 20 s
+  else refreshDetail(_detailSujetId);                          // lecture seule : convergence ≤ 60 s
 }
 
 // ── Garde de fraîcheur à l'action (lot 2) ──

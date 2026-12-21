@@ -6,7 +6,7 @@
 //
 //   #1 (mordant, ROUGE sur main) : inactif ≥ 10 min → un tick ne déclenche AUCUN appel réseau.
 //   #2 (mordant, ROUGE sur main) : un pointerdown après la pause → UN appel immédiat.
-//   #3 (mordant, statique)        : l'intervalle des deux boucles est 120000, pas 60000 ; la fiche reste 18000.
+//   #3 (mordant, statique)        : l'intervalle des deux boucles est 120000, pas 60000 ; la fiche est à 60000 (était 18000 — PR fiche-poll quota).
 //   #7 (mordant)                  : inactif → 1 pointerdown → 1 appel ; +50 pointerdown → 0 appel de plus (transition, pas par événement).
 //   #4 (préservation, VERTE main) : actif + onglet visible → appels comme aujourd'hui.
 //   #5 (préservation, VERTE main) : _ecrituresEnVol > 0 → le réveil ne déclenche AUCUN appel (écriture jamais interrompue).
@@ -39,11 +39,11 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
       const auto120 = /_autoRefreshTimer\s*=\s*setInterval\(autoRefreshTick,\s*(INTERVALLE_POLL|120000)\)/.test(src);
       const const120 = /const\s+INTERVALLE_POLL\s*=\s*120000/.test(src);
       const no60 = !/setInterval\((?:notifsTick|\(\)\s*=>\s*\{[^}]*loadNotifs[^}]*\}|autoRefreshTick),\s*60000\)/.test(src);
-      const fiche18 = /setInterval\(fichePollTick,\s*18000\)/.test(src);
+      const fiche60 = /setInterval\(fichePollTick,\s*60000\)/.test(src);
       ok('⛔ #3 : boucle notifs à 120 s (INTERVALLE_POLL)', notifs120);
       ok('⛔ #3 : boucle auto-refresh à 120 s (INTERVALLE_POLL)', auto120);
       ok('⛔ #3 : INTERVALLE_POLL vaut 120000, et aucune de ces deux boucles n\'est à 60000', const120 && no60);
-      ok('#3 : la boucle de fiche reste à 18 s', fiche18);
+      ok('#3 : la boucle de fiche est à 60 s (quota — PR fiche-poll)', fiche60);
     }
 
     await page.goto('http://127.0.0.1:' + port + '/');
