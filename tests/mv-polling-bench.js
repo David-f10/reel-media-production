@@ -32,7 +32,7 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
   const port = await new Promise((r) => srv.listen(0, '127.0.0.1', () => r(srv.address().port)));
   const page = await (await browser.newContext()).newPage();
   try {
-    // ── #3 STATIQUE (node) : l'intervalle des deux boucles = 120000, la fiche = 18000 ──
+    // ── #3 STATIQUE (node) : l'intervalle des deux boucles = 120000, la fiche = 60000 ──
     {
       const src = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
       const notifs120 = /_notifsTimer\s*=\s*setInterval\([^,]+,\s*(INTERVALLE_POLL|120000)\)/.test(src);
