@@ -3,17 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Maquette — Fenêtre Séquencier (lot 5)</title>
+<title>Maquette — Fenêtre Séquencier (lot 5) — NE PAS MERGER</title>
 <!--
-  MAQUETTE STATIQUE — lot 5. But : montrer la FORME de la fenêtre avant de la coder. Contenu factice, aucun nom réel.
-  THÈME : surface d'écriture CLAIRE (fidèle Desk 02/03), confirmé par David. HAVANA reste sombre ; la fenêtre est claire.
-  RELECTURE (choix David) : suggestions EN FACE de leur passage — 3 colonnes (suggestions · texte · éléments), comme la
-  page du chef de Desk (capture 07), MAIS sans page séparée ni lien à jeton : les chefs annotent avec LEURS COMPTES dans
-  la même fenêtre. Le chef pose via la barre (Barrer/Ajouter/Commenter/Je valide) sur le texte verrouillé ; chaque
-  suggestion apparaît alignée sur son passage ; le journaliste traite (Accepter/Annuler) SANS déverrouiller — seule
-  l'acceptation modifie le texte.
-  NON copié de Desk (col. 3) : Lieu/Pays/Carte/Date/Pays cité, teaser, durées à la seconde, aperçu 9:16, Avec/Cadre/Deux
-  photos, Voix/Calage, import Word + IA, 01A/01B, sous-titres cachés, mot-clé orange, Liste/À retenir, lien à jeton.
+  MAQUETTE STATIQUE — lot 5. Montrer la FORME avant de coder. Contenu factice, aucun nom réel. NE PAS MERGER
+  (fichier à la racine → téléchargeable publiquement s'il est mergé).
+  THÈME : surface d'écriture CLAIRE. Raison (David) : la lisibilité d'une feuille type Google Docs pour écrire.
+  (Ce n'est PAS « fidèle à Desk » — le corps de Desk est sombre ; c'est un choix de David, assumé.)
+  RELECTURE : suggestions EN FACE de leur passage — 3 colonnes (suggestions · texte · éléments). Pas de page chef
+  séparée ni de lien à jeton : les chefs annotent avec LEURS COMPTES dans la même fenêtre. Le chef pose sur le texte
+  verrouillé (Barrer/Ajouter/Commenter/Je valide), le journaliste traite (Accepter/Annuler) sans déverrouiller.
+  ALIGNEMENT (décision A+C) : cartes empilées dans l'ordre + pointillé vers le passage (pas d'alignement pixel,
+  géométriquement impossible) ; le SURVOL CROISÉ remplace l'alignement (survoler une carte allume son passage et
+  inversement — comme la page du chef de Desk, capture 07).
+  NON copié de Desk (col. 3) : Lieu/Pays/Carte/Date/Pays cité, teaser, durées à la seconde, aperçu 9:16,
+  Avec/Cadre/Deux photos, Voix/Calage, import Word + IA, 01A/01B, sous-titres cachés, mot-clé orange, Liste/À retenir,
+  lien à jeton + 72 h (remplacés par les comptes : les données restent dans HAVANA).
 -->
 <style>
   :root{
@@ -26,14 +30,12 @@
   }
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);font-size:14px;line-height:1.5}
-  .revue{position:fixed;top:0;left:0;right:0;z-index:50;background:#0E0E14;border-bottom:1px solid #000;
-    padding:6px 12px;display:flex;gap:8px;align-items:center;font-size:12px;color:#9A9AAC;flex-wrap:wrap}
+  .revue{position:fixed;top:0;left:0;right:0;z-index:50;background:#0E0E14;border-bottom:1px solid #000;padding:6px 12px;display:flex;gap:8px;align-items:center;font-size:12px;color:#9A9AAC;flex-wrap:wrap}
   .revue b{color:#fff}
   .revue button{font:inherit;font-size:12px;padding:4px 10px;border-radius:6px;border:1px solid #343446;background:#1C1C28;color:#C8C8D8;cursor:pointer}
   .revue button.on{background:var(--fiche);border-color:var(--fiche);color:#fff}
   .win{position:fixed;inset:34px 0 0 0;background:var(--bg);display:flex;flex-direction:column;overflow:hidden}
 
-  /* bandeau haut (sombre) */
   .topbar{display:flex;align-items:center;gap:14px;padding:10px 16px;background:var(--nav);color:var(--nav-text);border-bottom:1px solid var(--nav-line)}
   .topbar .titre{font-weight:600;font-size:15px;color:#fff}
   .topbar .etat{font-size:12px;color:var(--nav-text2)}
@@ -42,7 +44,6 @@
   .tbtn.rouge{border-color:#6a2435;color:#ff9bb0;background:rgba(214,59,92,.14)}
   .tbtn.valider{background:var(--vert);border-color:var(--vert);color:#fff}
 
-  /* bandeaux de retour */
   .bandeau{display:none;align-items:center;gap:10px;padding:9px 16px;font-size:13px}
   .bandeau .sp{flex:1} .bandeau .pt{width:9px;height:9px;border-radius:50%}
   .bandeau .bb{font-size:12px;padding:4px 10px;border-radius:6px;border:1px solid;cursor:pointer;background:transparent}
@@ -53,17 +54,16 @@
 
   .body{flex:1;display:flex;min-height:0;overflow:auto;background:var(--bg)}
 
-  /* COLONNE GAUCHE — suggestions (relecture) : en face de leur passage */
+  /* GAUCHE — suggestions (relecture) : empilées dans l'ordre, pointillé vers le passage */
   .suggcol{display:none;width:330px;flex:none;border-right:1px solid var(--line);background:var(--panel);padding:16px 14px 40px;overflow:auto}
   body[data-etat="corrections"] .suggcol,body[data-etat="validee"] .suggcol{display:block}
   .suggcol .shead{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
   .suggcol .shead b{font-size:13px}
   .legend{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;font-size:11px;color:var(--text2)}
-  .legend span{display:inline-flex;align-items:center;gap:4px}
-  .legend i{width:9px;height:9px;border-radius:2px;display:inline-block}
-  .sugg{position:relative;border:1px solid var(--line);border-left:3px solid var(--line2);border-radius:7px;background:var(--panel2);padding:8px 10px;margin-bottom:16px;font-size:12px}
+  .legend span{display:inline-flex;align-items:center;gap:4px} .legend i{width:9px;height:9px;border-radius:2px;display:inline-block}
+  .hint{font-size:11px;color:var(--text3);margin-bottom:12px}
+  .sugg{position:relative;border:1px solid var(--line);border-left:3px solid var(--line2);border-radius:7px;background:var(--panel2);padding:8px 10px;margin-bottom:12px;font-size:12px;cursor:default;transition:box-shadow .1s,border-color .1s}
   .sugg.barrer{border-left-color:var(--barrer)} .sugg.ajouter{border-left-color:var(--ajout)} .sugg.commenter{border-left-color:var(--comm)}
-  /* connecteur pointillé vers le texte (à droite de la carte) */
   .sugg::after{content:"";position:absolute;right:-15px;top:18px;width:12px;border-top:2px dotted var(--line2)}
   .sugg .qui{color:var(--text3);font-size:11px;margin-bottom:2px}
   .sugg .act{margin-top:6px;display:flex;gap:6px}
@@ -76,7 +76,11 @@
   .center{flex:1;min-width:0;padding:22px 26px;max-width:720px}
   .infobar{display:flex;gap:14px;align-items:center;margin-bottom:12px;color:var(--text2);font-size:12px}
   .infobar .n{color:var(--vert);font-weight:600}
-  /* barre d'annotation du chef (relecture) */
+  /* bandeau d'aide (3 gestes) — écriture */
+  .aide{display:none;margin-bottom:16px;padding:10px 12px;background:#EEF4FB;border:1px solid #d7e5f4;border-radius:8px;font-size:12px;color:#2c4a68;line-height:1.7}
+  body[data-etat="ecriture"] .aide,body[data-etat="menu"] .aide{display:block}
+  .aide b{color:#1e3a5c} .aide .g{display:inline-block;margin-right:14px}
+  /* barre d'annotation du chef — relecture */
   .annot{display:none;gap:6px;align-items:center;margin-bottom:14px;padding:7px 10px;background:#FFF7E6;border:1px solid #f0e2bd;border-radius:8px;font-size:12px;color:#8a6410;flex-wrap:wrap}
   body[data-etat="corrections"] .annot,body[data-etat="validee"] .annot{display:flex}
   .annot .ab{font:inherit;font-size:12px;padding:3px 9px;border-radius:6px;border:1px solid var(--line2);background:#fff;color:var(--text);cursor:pointer}
@@ -85,20 +89,26 @@
   .lab{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.03em;color:#fff;padding:1px 6px;border-radius:4px;margin-right:4px;vertical-align:2px}
   .lab.fiche{background:var(--fiche)} .lab.photo{background:var(--photo)} .lab.video{background:var(--video)}
   .lab.citation{background:var(--citation)} .lab.chiffre{background:var(--chiffre)} .lab.curation{background:var(--curation)}
+  .passage{border-radius:3px;transition:background .1s,box-shadow .1s}
   .passage.fiche{box-shadow:inset 0 -2px 0 var(--fiche)} .passage.photo{box-shadow:inset 0 -2px 0 var(--photo)}
-  .passage.citation{box-shadow:inset 0 -2px 0 var(--citation)} .passage.chiffre{background:rgba(110,99,214,.14);border-radius:3px;padding:0 2px}
-  /* marques de suggestion sur le texte (relecture) */
+  .passage.citation{box-shadow:inset 0 -2px 0 var(--citation)} .passage.chiffre{background:rgba(110,99,214,.14);padding:0 2px}
   .m-barrer{display:none} .m-ajout{display:none} .m-comm{display:none}
   body[data-etat="corrections"] .m-barrer,body[data-etat="validee"] .m-barrer{display:inline;text-decoration:line-through;text-decoration-color:var(--barrer);color:#9a5464}
   body[data-etat="corrections"] .m-ajout,body[data-etat="validee"] .m-ajout{display:inline;color:var(--ajout);font-weight:700}
   body[data-etat="corrections"] .m-comm,body[data-etat="validee"] .m-comm{box-shadow:inset 0 -2px 0 var(--comm);background:rgba(185,141,34,.1)}
+  /* SURVOL CROISÉ (remplace l'alignement) : carte ↔ passage s'allument ensemble */
+  .hot{background:#fff3cf !important;box-shadow:0 0 0 2px #f0d98a !important;border-radius:3px}
+  .sugg.hot,.card.hot{background:#fff9e8 !important;border-color:#e9cf7d !important}
   .modif{margin-top:16px;font-size:12px;padding:5px 10px;border:1px solid var(--line2);border-radius:6px;background:var(--panel);color:var(--text2);cursor:pointer}
-  body[data-etat="corrections"] .modif,body[data-etat="corrections"] .prose{opacity:1}
+  .musique{margin-top:18px;max-width:460px}
+  .musique .ml{font-size:11px;color:var(--text2);margin-bottom:4px}
+  .musique input{width:100%;font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--line2);border-radius:7px;background:#fff;color:var(--text)}
+  body[data-etat="corrections"] .musique,body[data-etat="validee"] .musique{opacity:.5}
 
-  /* COLONNE DROITE — éléments */
+  /* DROITE — éléments */
   .right{width:330px;flex:none;border-left:1px solid var(--line);padding:18px 16px 40px;background:var(--panel)}
   .right .count{font-size:12px;color:var(--text2);margin-bottom:12px}
-  .card{position:relative;border:1px solid var(--line);border-radius:9px;background:var(--panel);padding:10px;margin-bottom:22px;box-shadow:0 1px 2px rgba(20,25,40,.04)}
+  .card{position:relative;border:1px solid var(--line);border-radius:9px;background:var(--panel);padding:10px;margin-bottom:12px;box-shadow:0 1px 2px rgba(20,25,40,.04);cursor:default;transition:box-shadow .1s,border-color .1s}
   .card::before{content:"";position:absolute;left:-15px;top:22px;width:12px;border-top:2px dotted var(--line2)}
   .card .head{display:flex;align-items:center;gap:8px;margin-bottom:6px}
   .card .vign{width:60px;height:40px;border-radius:5px;background:linear-gradient(135deg,#e9ebf0,#dcdfe7);flex:none;display:flex;align-items:center;justify-content:center;color:var(--text3);font-size:9px}
@@ -109,25 +119,37 @@
   .card .ret{font-size:10px;color:var(--rouge);background:none;border:none;cursor:pointer;padding:0;margin-top:6px}
 
   /* menu de sélection au curseur */
-  .menu{display:none;position:absolute;z-index:30;left:150px;top:230px;width:300px;background:var(--panel);border:1px solid var(--line2);border-radius:10px;box-shadow:0 14px 44px rgba(20,25,40,.22);overflow:hidden}
+  .menu{display:none;position:absolute;z-index:30;left:150px;top:300px;width:300px;background:var(--panel);border:1px solid var(--line2);border-radius:10px;box-shadow:0 14px 44px rgba(20,25,40,.22);overflow:hidden}
   body[data-etat="menu"] .menu{display:block}
   .menu .m-top{padding:9px 12px;font-size:12px;color:var(--text2);border-bottom:1px solid var(--line);font-style:italic}
   .menu .m-row{display:flex;align-items:center;gap:10px;padding:8px 12px;cursor:pointer}
   .menu .m-row:hover{background:var(--panel2)}
   .menu .m-row .sq{width:10px;height:10px;border-radius:2px}
   .menu .m-row .lbl{flex:1} .menu .m-row .kbd{color:var(--text3);font-size:12px}
+
+  /* « Envoyer aux chefs » — dialogue */
+  .ovl{display:none;position:fixed;inset:34px 0 0 0;z-index:40;background:rgba(14,16,24,.45);align-items:center;justify-content:center}
+  body[data-etat="envoi"] .ovl{display:flex}
+  .dlg{width:460px;max-width:92%;background:var(--panel);border-radius:12px;box-shadow:0 24px 70px rgba(0,0,0,.4);padding:20px;color:var(--text)}
+  .dlg h3{margin:0 0 4px;font-size:16px} .dlg p{font-size:13px;color:var(--text2);margin:6px 0}
+  .dlg ul{font-size:13px;margin:8px 0;padding-left:18px;color:var(--text)}
+  .dlg .note{font-size:12px;color:var(--text3);background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:8px 10px;margin-top:8px}
+  .dlg .row{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+  .dlg .b{font:inherit;font-size:13px;padding:8px 14px;border-radius:8px;border:1px solid var(--line2);background:#fff;color:var(--text);cursor:pointer}
+  .dlg .b.primaire{background:var(--fiche);border-color:var(--fiche);color:#fff}
   @media(max-width:1000px){ .suggcol,.right{width:270px} .center{padding:16px} }
 </style>
 </head>
 <body data-etat="ecriture">
 
 <div class="revue">
-  <b>Maquette — fenêtre Séquencier</b> · aperçu de FORME · état :
+  <b>Maquette — fenêtre Séquencier</b> · NE PAS MERGER · état :
   <button data-go="ecriture" class="on">Écriture</button>
   <button data-go="menu">Menu de sélection</button>
+  <button data-go="envoi">Envoyer aux chefs</button>
   <button data-go="corrections">Relecture (corrections)</button>
   <button data-go="validee">Validée</button>
-  <span style="color:#6B6B7D">· contenu factice · surface claire · suggestions en face du passage</span>
+  <span style="color:#6B6B7D">· survole une carte ou un passage : les deux s'allument</span>
 </div>
 
 <div class="win">
@@ -145,17 +167,14 @@
   <div class="bandeau vert"><span class="pt"></span><b>Validée par Chef A</b> · 16:40 · 3 suggestions traitées<span class="sp"></span><button class="bb" style="border-color:#bfe6d6;color:#0f6b4b">Clore la relecture</button></div>
 
   <div class="body">
-    <!-- GAUCHE : suggestions EN FACE de leur passage (relecture) -->
+    <!-- GAUCHE : suggestions -->
     <div class="suggcol">
-      <div class="shead"><b>Suggestions des chefs (3)</b><button class="sugg-ta" style="font:inherit;font-size:11px;padding:3px 9px;border-radius:6px;border:1px solid var(--fiche);background:none;color:var(--fiche);cursor:pointer">Tout accepter</button></div>
-      <div class="legend">
-        <span><i style="background:var(--barrer)"></i>barrer</span>
-        <span><i style="background:var(--ajout)"></i>ajouter</span>
-        <span><i style="background:var(--comm)"></i>commenter</span>
-      </div>
-      <div class="sugg barrer" style="margin-top:28px"><div class="qui">Chef A · 16:01</div>✂ barrer « ce matin »<div class="act"><button>Accepter</button><button class="no">Annuler</button></div></div>
-      <div class="sugg ajouter" style="margin-top:84px"><div class="qui">Chef A · 16:02</div>➕ après « record » : « historique »<div class="act"><button>Accepter</button><button class="no">Annuler</button></div></div>
-      <div class="sugg commenter" style="margin-top:96px"><div class="qui">Chef B · 16:03</div>💬 « 700 000 » — vérifier la source<div class="act"><button>Accepter</button><button class="no">Annuler</button></div></div>
+      <div class="shead"><b>Suggestions des chefs (3)</b><button style="font:inherit;font-size:11px;padding:3px 9px;border-radius:6px;border:1px solid var(--fiche);background:none;color:var(--fiche);cursor:pointer">Tout accepter</button></div>
+      <div class="legend"><span><i style="background:var(--barrer)"></i>barrer</span><span><i style="background:var(--ajout)"></i>ajouter</span><span><i style="background:var(--comm)"></i>commenter</span></div>
+      <div class="hint">Survole une suggestion : son passage s'allume dans le texte.</div>
+      <div class="sugg barrer" data-h="s1"><div class="qui">Chef A · 16:01</div>✂ barrer « ce matin »<div class="act"><button>Accepter</button><button class="no">Annuler</button></div></div>
+      <div class="sugg ajouter" data-h="s2"><div class="qui">Chef A · 16:02</div>➕ après « record » : « historique »<div class="act"><button>Accepter</button><button class="no">Annuler</button></div></div>
+      <div class="sugg commenter" data-h="s3"><div class="qui">Chef B · 16:03</div>💬 « 700 000 » — vérifier la source<div class="act"><button>Accepter</button><button class="no">Annuler</button></div></div>
       <div class="journal">
         <b>Journal</b> (ajout seul)
         <div class="j"><b>Chef A</b> · 16:00 · a ouvert la relecture</div>
@@ -169,18 +188,26 @@
     <!-- CENTRE : texte -->
     <div class="center">
       <div class="infobar"><span class="n">4 éléments</span><span>· conseil ≤ 5</span></div>
-      <!-- barre d'annotation du chef (relecture) : il sélectionne un passage, puis -->
+      <div class="aide">
+        <span class="g"><b>⊙ Poser un élément</b> : sélectionne un passage, puis choisis dans la palette (⌘1 Fiche … ⌘6 Citation).</span>
+        <span class="g"><b>⊙ Chiffre</b> : sélectionne un nombre, puis Chiffre.</span>
+        <span class="g"><b>⊙ Modifier le texte</b> : les éléments suivent les mots.</span>
+      </div>
       <div class="annot">🔒 Texte verrouillé — sélectionne un passage, puis :
         <button class="ab">Barrer</button><button class="ab">Ajouter</button><button class="ab">Commenter</button><button class="ab vl">✓ Je valide</button>
         <span style="color:#8a6410">· les médias restent libres</span>
       </div>
       <div class="prose">
-        <span class="lab fiche">FICHE</span><span class="passage fiche">Le rapport annuel</span> a été publié <span class="m-barrer">ce matin </span>devant les représentants réunis
-        <span class="lab photo">PHOTO</span><span class="passage photo">en séance</span>. Trois mille dossiers ont été examinés cette année, un record<span class="m-ajout"> historique</span> selon les organisateurs.
-        <span class="lab citation">CITATION</span><span class="passage citation">« Nous avons travaillé sans relâche pour tenir les délais »</span>, a déclaré la porte-parole lors de la conférence.
-        Au total, <span class="lab chiffre">CHIFFRE</span><span class="passage chiffre m-comm">700 000</span> personnes sont concernées par la mesure sur l'ensemble du territoire.
+        <span class="lab fiche">FICHE</span><span class="passage fiche" data-h="e1">Le rapport annuel</span> a été publié <span class="m-barrer" data-h="s1">ce matin </span>devant les représentants réunis
+        <span class="lab photo">PHOTO</span><span class="passage photo" data-h="e2">en séance</span>. Trois mille dossiers ont été examinés cette année, un record<span class="m-ajout" data-h="s2"> historique</span> selon les organisateurs.
+        <span class="lab citation">CITATION</span><span class="passage citation" data-h="e3">« Nous avons travaillé sans relâche pour tenir les délais »</span>, a déclaré la porte-parole lors de la conférence.
+        Au total, <span class="lab chiffre">CHIFFRE</span><span class="passage chiffre m-comm" data-h="e4 s3">700 000</span> personnes sont concernées par la mesure sur l'ensemble du territoire.
       </div>
       <button class="modif">✎ Modifier le texte</button>
+      <div class="musique">
+        <div class="ml">🎵 Musique (lien, global sur tout le film — optionnel)</div>
+        <input type="url" value="https://exemple/musique-du-film" readonly>
+      </div>
 
       <div class="menu">
         <div class="m-top">« en séance »</div>
@@ -196,12 +223,23 @@
     <!-- DROITE : éléments -->
     <div class="right">
       <div class="count">4 éléments · conseil ≤ 5</div>
-      <div class="card"><div class="head"><div class="vign">photo</div><div class="meta"><div class="sur">FICHE · sur « Le rapport annuel »</div><div class="leg">fiche d'intro du sujet</div></div></div><button class="ret">retirer</button></div>
-      <div class="card"><div class="head"><div class="vign">photo</div><div class="meta"><div class="sur">PHOTO · sur « en séance »</div><div class="leg">plan large de la salle</div></div></div><button class="ret">retirer</button></div>
-      <div class="card"><div class="head"><div class="vign">vidéo</div><div class="meta"><div class="sur">CITATION · sur « Nous avons… »</div><div class="leg">la porte-parole, au pupitre</div></div></div><button class="ret">retirer</button></div>
-      <div class="card"><div class="head"><div class="nb"><b>700 000</b><span>PERS.</span></div><div class="meta"><div class="sur">CHIFFRE · sur « 700 000 »</div><div class="leg">incrustation plein cadre</div></div></div><button class="ret">retirer</button></div>
+      <div class="card" data-h="e1"><div class="head"><div class="vign">photo</div><div class="meta"><div class="sur">FICHE · sur « Le rapport annuel »</div><div class="leg">fiche d'intro du sujet</div></div></div><button class="ret">retirer</button></div>
+      <div class="card" data-h="e2"><div class="head"><div class="vign">photo</div><div class="meta"><div class="sur">PHOTO · sur « en séance »</div><div class="leg">plan large de la salle</div></div></div><button class="ret">retirer</button></div>
+      <div class="card" data-h="e3"><div class="head"><div class="vign">vidéo</div><div class="meta"><div class="sur">CITATION · sur « Nous avons… »</div><div class="leg">la porte-parole, au pupitre</div></div></div><button class="ret">retirer</button></div>
+      <div class="card" data-h="e4"><div class="head"><div class="nb"><b>700 000</b><span>PERS.</span></div><div class="meta"><div class="sur">CHIFFRE · sur « 700 000 »</div><div class="leg">incrustation plein cadre</div></div></div><button class="ret">retirer</button></div>
     </div>
   </div>
+
+  <!-- « Envoyer aux chefs » -->
+  <div class="ovl"><div class="dlg">
+    <h3>Envoyer aux chefs</h3>
+    <p>La relecture s'ouvre et les chefs sont prévenus (notification).</p>
+    <p style="color:var(--text);font-weight:600;margin-bottom:0">Ce qui part aux chefs :</p>
+    <ul><li>le texte, les titres de fiche</li><li>les éléments posés (type + passage), sans les médias d'origine</li><li>leurs suggestions et « Je valide » reviennent ici</li></ul>
+    <p><b>Pendant combien de temps :</b> jusqu'à ce que tu clores la relecture. Le texte reste verrouillé, les médias restent libres.</p>
+    <div class="note">Différence avec Desk : pas de lien éphémère ni d'expiration 72 h — les chefs ont des comptes, les données restent dans HAVANA.</div>
+    <div class="row"><button class="b">Annuler</button><button class="b primaire">Envoyer aux chefs</button></div>
+  </div></div>
 </div>
 
 <script>
@@ -210,6 +248,14 @@
       document.body.dataset.etat = b.dataset.go;
       document.querySelectorAll('.revue button[data-go]').forEach(function(x){ x.classList.toggle('on', x===b); });
     });
+  });
+  // SURVOL CROISÉ : une carte (suggestion ou élément) et son passage partagent data-h ; survoler l'un allume tout.
+  function cles(el){ return (el.getAttribute('data-h')||'').split(/\s+/).filter(Boolean); }
+  document.querySelectorAll('[data-h]').forEach(function(el){
+    el.addEventListener('mouseenter', function(){
+      cles(el).forEach(function(k){ document.querySelectorAll('[data-h~="'+k+'"]').forEach(function(t){ t.classList.add('hot'); }); });
+    });
+    el.addEventListener('mouseleave', function(){ document.querySelectorAll('.hot').forEach(function(t){ t.classList.remove('hot'); }); });
   });
 </script>
 </body>
