@@ -25,7 +25,7 @@ function stub(rel, exports) {
 // store Blobs en mémoire : get/setJSON ciblés (le handler les enveloppe dans SON compteur → _ops)
 const mem = new Map();
 stub('_blobs.js', { getFeuilleStore: () => ({
-  get: async (k, o) => { const v = mem.get(k); return v == null ? null : (o && o.type === 'json' ? JSON.parse(v) : v); },
+  get: async (k, o) => { if (mem.__fail) throw new Error('lecture Blobs en panne'); const v = mem.get(k); return v == null ? null : (o && o.type === 'json' ? JSON.parse(v) : v); },
   setJSON: async (k, val) => { mem.set(k, JSON.stringify(val)); },
   set: async (k, val) => { mem.set(k, String(val)); },
   delete: async (k) => { mem.delete(k); },
@@ -104,6 +104,17 @@ async function call(method, { id = ID, rm, review, body } = {}) {
   ok('#8 id invalide → 400 [' + bad.status + ']', bad.status === 400);
   const gros = await call('PUT', { rm: { id: 'm1', code: 'OK' }, body: '{"feuille":{"news":[{"texte":"' + 'x'.repeat(210 * 1024) + '"}]}}' });
   ok('#8 corps > 200 Ko → 413 [' + gros.status + ']', gros.status === 413);
+
+  console.log('\n\x1b[1mPERTE DE DONNÉES (lecture en panne ≠ feuille absente)\x1b[0m');
+  await call('PUT', { rm: { id: 'm1', code: 'OK' }, body: { feuille: { news: [{ texte: 'SEQUENCIER REEL' }] } } });
+  mem.__fail = true;
+  const panne = await call('GET', { rm: { id: 'm1', code: 'OK' } });
+  mem.__fail = false;
+  ok('⛔ #10 lecture en panne → ok:false, PAS ok:true/feuille:null [' + panne.status + '/' + JSON.stringify(panne.j.ok) + ']',
+    panne.status >= 500 && panne.j.ok === false);
+  // Régression : rétablir « .get(...).catch(()=>null) » dans feuille.js → 200 ok:true feuille:null → #10 rouge.
+  const sain = await call('GET', { rm: { id: 'm1', code: 'OK' } });
+  ok('#10 lecture saine après panne → le séquencier réel est toujours là', sain.status === 200 && sain.j.ok === true && sain.j.feuille && sain.j.feuille.news[0].texte === 'SEQUENCIER REEL');
 
   console.log('\n' + (fails ? '\x1b[31m' + fails + ' FAIL' : '\x1b[32mTOUT VERT') + '\x1b[0m');
   process.exit(fails ? 1 : 0);

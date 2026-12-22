@@ -7254,8 +7254,16 @@ function _feJSON(id){ return JSON.stringify(_feEnveloppe(id)); }
 async function feuilleCharger(id){
   const wrap=document.getElementById('feuille-surface-'+id); if(!wrap) return;
   const st=(_feuilleEtat[id]=_feuilleEtat[id]||{});
+  st.charge=false;                         // NON chargé tant que le serveur n'a pas répondu OK
   let draft=null; try{ draft=localStorage.getItem(_feuilleCle(id)); }catch(e){}
-  const poser=(serveurJSON, stat)=>{ _feSel[id]={a:null,b:null}; renderFeuilleSurface(id); _feuilleStat(id, stat); st.dernier=serveurJSON; };
+  const poserSucces=(serveurJSON, stat)=>{ st.charge=true; _feSel[id]={a:null,b:null}; renderFeuilleSurface(id); _feuilleStat(id, stat); st.dernier=serveurJSON; };
+  // Lecture IMPOSSIBLE ≠ feuille absente : on n'affiche PAS la surface éditable (donc AUCUNE écriture possible
+  // → jamais d'écrasement d'un état non lu). Message + brouillon local en lecture seule. charge reste false.
+  const poserEchec=(msg)=>{ st.charge=false;
+    let dt=''; if(draft!=null){ try{ dt=(JSON.parse(draft).news[0].texte)||''; }catch(e){} }
+    wrap.innerHTML = `<div style="font-size:12px;color:var(--alerte);padding:8px;border:1px solid var(--alerte);border-radius:6px">${escapeHtml(msg)}</div>`
+      + (draft!=null ? `<div style="margin-top:6px"><div style="font-size:10px;color:var(--text3);margin-bottom:3px">brouillon local (lecture seule)</div><textarea readonly style="width:100%;min-height:80px;opacity:0.7">${escapeHtml(dt)}</textarea></div>` : '');
+    _feuilleStat(id, msg); };
   try{
     const r=await fetch('/.netlify/functions/feuille?id='+encodeURIComponent(id), {headers:_hdrsMembre()});
     const d=await r.json().catch(()=>({}));
@@ -7263,16 +7271,12 @@ async function feuilleCharger(id){
       _feuilleModele[id]=_feModeleDepuis(d.feuille||null);
       const jsServeur=_feJSON(id);
       if(draft!=null && draft!==jsServeur){ try{ _feuilleModele[id]=_feModeleDepuis(JSON.parse(draft)); }catch(e2){} }
-      poser(jsServeur, (draft!=null && draft!==jsServeur)?'brouillon local non sauvegardé':'à jour');
+      poserSucces(jsServeur, (draft!=null && draft!==jsServeur)?'brouillon local non sauvegardé':'à jour');
     } else {
-      _feuilleModele[id]=_feModeleVide();
-      if(draft!=null){ try{ _feuilleModele[id]=_feModeleDepuis(JSON.parse(draft)); }catch(e2){} }
-      poser('', r.status===403?'accès restreint':'hors ligne — brouillon local');
+      poserEchec(r.status===403?'accès restreint — séquencier non visible':'lecture impossible — sauvegarde désactivée (rouvre la fiche)');
     }
   }catch(e){
-    _feuilleModele[id]=_feModeleVide();
-    if(draft!=null){ try{ _feuilleModele[id]=_feModeleDepuis(JSON.parse(draft)); }catch(e2){} }
-    poser('', 'hors ligne — brouillon local');
+    poserEchec('lecture impossible — sauvegarde désactivée (rouvre la fiche)');
   }
 }
 // Surface complète (chargement + après édition du texte). Le textarea n'est PAS re-rendu sur chaque frappe
@@ -7352,6 +7356,7 @@ function feuilleBrouillon(id){
 }
 async function feuilleSauver(id){
   const M=_feuilleModele[id]; if(!M) return; const st=(_feuilleEtat[id]=_feuilleEtat[id]||{});
+  if(!st.charge){ _feuilleStat(id,'non chargé — sauvegarde désactivée'); return; }  // jamais écrire par-dessus un état non lu
   clearTimeout(st.flushT);
   const ta=_feuilleTA(id); if(ta && ta.value!==M.texte){ const anc=M.texte; M.texte=ta.value; feReancrer(M, anc); }  // intègre le texte non encore blurré
   const js=_feJSON(id);
@@ -7367,7 +7372,7 @@ async function feuilleSauver(id){
 // Flush au départ de la page / changement d'onglet : keepalive (sendBeacon ne peut pas poser x-rm-*).
 // best-effort, non bloquant ; le brouillon local reste le filet. Débounce only : aucun setInterval.
 function _feuilleFlushTous(){ try{
-  Object.keys(_feuilleModele).forEach(id=>{ const st=_feuilleEtat[id], M=_feuilleModele[id]; if(!st||!M) return;
+  Object.keys(_feuilleModele).forEach(id=>{ const st=_feuilleEtat[id], M=_feuilleModele[id]; if(!st||!M||!st.charge) return;  // jamais flusher un état non lu
     const ta=_feuilleTA(id); if(ta && ta.value!==M.texte){ M.texte=ta.value; }   // best-effort ; pas de reancrer au départ de page
     const js=_feJSON(id);
     if(st.dernier!==js){

@@ -122,7 +122,11 @@ exports.handler = async (event) => {
   const cle = 'feuille/' + normId(id);
   try {
     if (method === 'GET') {
-      const feuille = await store.get(cle, { type: 'json' }).catch(() => null);   // 1 get ; JAMAIS de list()
+      // ⚠️ PERTE DE DONNÉES : une lecture qui ÉCHOUE ne doit JAMAIS être présentée comme « feuille absente ».
+      // Sinon l'UI croit à une feuille vide et la sauvegarde suivante ÉCRASE le séquencier réel encore en base.
+      // On laisse donc le throw remonter au catch extérieur → 500 ok:false (distinct de ok:true feuille:null).
+      // store.get renvoie null UNIQUEMENT quand la clé est réellement absente (première ouverture). 1 get ; JAMAIS de list().
+      const feuille = await store.get(cle, { type: 'json' });
       return { statusCode: 200, headers, body: JSON.stringify({ ok: true, feuille: feuille || null, _ops: store.ops }) };
     }
     // PUT : écriture CIBLÉE unique (1 set, aucun read-before-write → aucun get).
