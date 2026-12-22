@@ -1354,6 +1354,11 @@ function openDetail(id, forcePadOpen=false){
         ${s.lienSeq?`<a href="${s.lienSeq}" target="_blank" style="background:var(--bg4);border:1px solid var(--border);color:var(--text2);padding:5px 10px;border-radius:6px;font-size:11px;text-decoration:none;white-space:nowrap">↗ Ouvrir</a>`:''}
       </div>
     </div>
+    <div class="field" id="feuille-wrap-${id}" style="margin-bottom:12px">
+      <div class="field-label" style="margin-bottom:6px">Séquencier dans HAVANA <span style="color:var(--text3);font-weight:400;font-size:10px">· banc d'essai (1a), remplacé par la vraie surface en 1b</span></div>
+      <textarea id="feuille-ta-${id}" placeholder="Écrire le séquencier ici…" oninput="feuilleBrouillon('${id}',this.value)" onblur="feuilleSauver('${id}')" style="width:100%;min-height:140px;resize:vertical"></textarea>
+      <div id="feuille-stat-${id}" style="font-size:10px;color:var(--text3);margin-top:3px"></div>
+    </div>
     ${s.format==='Brand' ? `
       <div class="brand-seq-actions" style="display:flex;gap:8px;margin-bottom:4px;flex-wrap:wrap">
         <button onclick="toggleValidationSeq('${id}','RM')"
@@ -1681,6 +1686,8 @@ function openDetail(id, forcePadOpen=false){
   setTimeout(()=>loadMusiques(id),100);
   // Charger les versions de montage
   setTimeout(()=>loadVersions(id), 100);
+  // Lot 1a — séquencier HAVANA (banc d'essai) : chargement fire-and-forget, JAMAIS bloquant pour la fiche
+  setTimeout(()=>{ try { feuilleCharger(id); } catch(e) {} }, 100);
   // Pré-charger les dossiers Drive en arrière-plan (pour openDriveFolderSync)
   [s.lien1,s.lien2,s.lien3,s.livrable1,s.livrable2,s.livrable3]
     .filter(l=>l&&l.includes('drive.google.com'))
@@ -7218,6 +7225,83 @@ async function saveSeq(id, val) {
   if(val === (s.lienSeq||'')) return; // Pas de changement
   await upd(id, 'Lien sequencier', 'url', val);
 }
+
+// ─── Lot 1a — SÉQUENCIER « Feuille d'écriture » : LE TUYAU (store Blobs via feuille.js) ───
+// ⚠️ Le textarea est un BANC D'ESSAI du stockage + du cloisonnement, remplacé par la vraie surface en 1b.
+// Enveloppe DÉFINITIVE { format, version, id, news:[{ texte }], … } : 1a n'écrit que news[0].texte, 1b additif.
+// Sauvegarde = brouillon localStorage (immédiat, best-effort, JAMAIS l'autorité) + Blobs au blur, au départ
+// de page, et sur INACTIVITÉ. Débounce par setTimeout : ce n'est PAS une interrogation (aucun setInterval).
+// FEUILLE_FLUSH_MS : coût prouvé = 1 écriture Blobs par flush (banc feuille-bench #5). 30 s choisi car le
+// VERROU de la relecture (lot 2) rend la fraîcheur serveur inutile → 30 s = moins d'écritures, chacune à 1 op.
+// Le ramener à 10 s n'échange QUE « plus d'écritures » contre « copie serveur plus fraîche » : à rouvrir avec
+// la mesure, jamais à l'aveugle.
+const FEUILLE_FLUSH_MS = 30000;
+const _feuilleEtat = {}; // par sujetId : { charge, flushT, draftT, dernier }
+function _feuilleTA(id){ return document.getElementById('feuille-ta-'+id); }
+function _feuilleStat(id, t){ const e=document.getElementById('feuille-stat-'+id); if(e) e.textContent=t; }
+function _feuilleCle(id){ return 'feuille-draft-'+id; }
+
+async function feuilleCharger(id){
+  const ta=_feuilleTA(id); if(!ta) return;
+  const st=(_feuilleEtat[id]=_feuilleEtat[id]||{});
+  // Tant que le serveur n'a pas répondu OK : NON chargé → zone inerte + sauvegarde interdite. On n'écrit
+  // JAMAIS par-dessus un état qu'on n'a pas pu lire (sinon on écrase le séquencier réel encore en base).
+  st.charge=false; ta.disabled=true;
+  let draft=null; try{ draft=localStorage.getItem(_feuilleCle(id)); }catch(e){}
+  try{
+    const r=await fetch('/.netlify/functions/feuille?id='+encodeURIComponent(id), {headers:_hdrsMembre()});
+    const d=await r.json().catch(()=>({}));
+    if(r.ok && d.ok){
+      const serveur=(d.feuille&&d.feuille.news&&d.feuille.news[0]&&d.feuille.news[0].texte)||'';
+      ta.value=(draft!=null && draft!==serveur)?draft:serveur;
+      st.dernier=serveur; st.charge=true; ta.disabled=false;
+      _feuilleStat(id, (draft!=null && draft!==serveur)?'brouillon local non sauvegardé':'à jour');
+    } else {
+      // Lecture IMPOSSIBLE (ok:false) ≠ feuille absente : on montre le brouillon local en lecture seule,
+      // mais charge reste false → aucune sauvegarde ne partira écraser le serveur.
+      ta.value = draft!=null ? draft : '';
+      _feuilleStat(id, r.status===403?'accès restreint':'lecture impossible — sauvegarde désactivée (rouvre la fiche)');
+    }
+  }catch(e){
+    ta.value = draft!=null ? draft : '';
+    _feuilleStat(id,'lecture impossible — sauvegarde désactivée (rouvre la fiche)');
+  }
+}
+function feuilleBrouillon(id, val){
+  const st=(_feuilleEtat[id]=_feuilleEtat[id]||{});
+  clearTimeout(st.draftT);
+  st.draftT=setTimeout(()=>{ try{ localStorage.setItem(_feuilleCle(id), val); }catch(e){} }, 1000);
+  _feuilleStat(id,'modifié…');
+  clearTimeout(st.flushT);                       // flush Blobs sur INACTIVITÉ (débounce, reprogrammé à chaque frappe)
+  st.flushT=setTimeout(()=>feuilleSauver(id), FEUILLE_FLUSH_MS);
+}
+async function feuilleSauver(id){
+  const ta=_feuilleTA(id); if(!ta) return;
+  const st=(_feuilleEtat[id]=_feuilleEtat[id]||{});
+  if(!st.charge){ _feuilleStat(id,'non chargé — sauvegarde désactivée'); return; }  // jamais écrire par-dessus un état non lu
+  clearTimeout(st.flushT);
+  const val=ta.value;
+  if(st.dernier===val) return;                   // rien de neuf → AUCUNE écriture Blobs
+  try{
+    const r=await fetch('/.netlify/functions/feuille?id='+encodeURIComponent(id),
+      {method:'PUT', headers:_hdrsMembre(), body:JSON.stringify({feuille:{news:[{texte:val}]}})});
+    const d=await r.json().catch(()=>({}));
+    if(r.ok && d.ok){ st.dernier=val; try{ localStorage.removeItem(_feuilleCle(id)); }catch(e){} _feuilleStat(id,'sauvegardé'); }
+    else _feuilleStat(id, r.status===403?'accès restreint':'échec — brouillon local gardé');
+  }catch(e){ _feuilleStat(id,'hors ligne — brouillon local gardé'); }
+}
+// Flush au départ de la page / changement d'onglet : keepalive (sendBeacon ne peut pas poser x-rm-*).
+// best-effort, non bloquant ; le brouillon local reste le filet. Débounce only : aucun setInterval.
+function _feuilleFlushTous(){ try{
+  Object.keys(_feuilleEtat).forEach(id=>{ const ta=_feuilleTA(id), st=_feuilleEtat[id];
+    if(ta && st && st.charge && st.dernier!==ta.value){   // st.charge : jamais flusher un état non lu
+      fetch('/.netlify/functions/feuille?id='+encodeURIComponent(id),
+        {method:'PUT', headers:_hdrsMembre(), body:JSON.stringify({feuille:{news:[{texte:ta.value}]}}), keepalive:true}).catch(()=>{});
+      st.dernier=ta.value;
+    }});
+}catch(e){} }
+window.addEventListener('pagehide', _feuilleFlushTous);
+window.addEventListener('visibilitychange', ()=>{ if(document.hidden) _feuilleFlushTous(); });
 
 // ─── TRANSITIONS AUTOMATIQUES DE STATUT ───
 const STATUT_ORDER=['Brief / Idée','Séquencier en cours','Séquencier validé','En tournage','Post-prod','Montage','Retours','Validation chef','PAD'];

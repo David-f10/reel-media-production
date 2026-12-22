@@ -88,4 +88,17 @@ function getEmpruntAuditStore() {
   return getStore({ name: 'emprunt-audit', siteID, token });
 }
 
-module.exports = { getPushStore, getAuthTokenStore, getDriveOpenPermsStore, getThrottleStore, getStreamBudgetStore, getEmpruntTokenStore, getEmpruntAuditStore };
+// Store des séquenciers « Feuille d'écriture » (lot 1a). Clé DIRECTE = feuille/<sujetId> ; valeur =
+// l'enveloppe JSON { format, version, id, news:[{ texte }], … }. consistency:'strong' pour que « écrire →
+// recharger » rende toujours la dernière version (sinon la relecture éventuelle pourrait lire du périmé).
+// ⚠️ JAMAIS de list() sur le chemin chaud : get/set ciblés par clé uniquement (coût = 1 opération).
+function getFeuilleStore() {
+  const siteID = process.env.NETLIFY_SITE_ID;
+  const token = process.env.NETLIFY_BLOBS_TOKEN;
+  if (!siteID || !token) {
+    throw new Error('Netlify Blobs non configuré : NETLIFY_SITE_ID et NETLIFY_BLOBS_TOKEN requis');
+  }
+  return getStore({ name: 'feuilles', siteID, token, consistency: 'strong' });
+}
+
+module.exports = { getPushStore, getAuthTokenStore, getDriveOpenPermsStore, getThrottleStore, getStreamBudgetStore, getEmpruntTokenStore, getEmpruntAuditStore, getFeuilleStore };
