@@ -1355,8 +1355,8 @@ function openDetail(id, forcePadOpen=false){
       </div>
     </div>
     <div class="field" id="feuille-wrap-${id}" style="margin-bottom:12px">
-      <div class="field-label" style="margin-bottom:6px">Séquencier dans HAVANA <span style="color:var(--text3);font-weight:400;font-size:10px">· banc d'essai (1a), remplacé par la vraie surface en 1b</span></div>
-      <textarea id="feuille-ta-${id}" placeholder="Écrire le séquencier ici…" oninput="feuilleBrouillon('${id}',this.value)" onblur="feuilleSauver('${id}')" style="width:100%;min-height:140px;resize:vertical"></textarea>
+      <div class="field-label" style="margin-bottom:6px">Séquencier dans HAVANA</div>
+      <div id="feuille-surface-${id}"></div>
       <div id="feuille-stat-${id}" style="font-size:10px;color:var(--text3);margin-top:3px"></div>
     </div>
     ${s.format==='Brand' ? `
@@ -7226,77 +7226,193 @@ async function saveSeq(id, val) {
   await upd(id, 'Lien sequencier', 'url', val);
 }
 
-// ─── Lot 1a — SÉQUENCIER « Feuille d'écriture » : LE TUYAU (store Blobs via feuille.js) ───
-// ⚠️ Le textarea est un BANC D'ESSAI du stockage + du cloisonnement, remplacé par la vraie surface en 1b.
-// Enveloppe DÉFINITIVE { format, version, id, news:[{ texte }], … } : 1a n'écrit que news[0].texte, 1b additif.
-// Sauvegarde = brouillon localStorage (immédiat, best-effort, JAMAIS l'autorité) + Blobs au blur, au départ
-// de page, et sur INACTIVITÉ. Débounce par setTimeout : ce n'est PAS une interrogation (aucun setInterval).
-// FEUILLE_FLUSH_MS : coût prouvé = 1 écriture Blobs par flush (banc feuille-bench #5). 30 s choisi car le
-// VERROU de la relecture (lot 2) rend la fraîcheur serveur inutile → 30 s = moins d'écritures, chacune à 1 op.
-// Le ramener à 10 s n'échange QUE « plus d'écritures » contre « copie serveur plus fraîche » : à rouvrir avec
-// la mesure, jamais à l'aveugle.
+// ─── SÉQUENCIER « Feuille d'écriture » : TUYAU (1a) + PLUME (1b) ───
+// 1b : vraie surface — texte en prose + palette à 6 éléments posés sur des PLAGES DE MOTS (ancrage par
+// indices, feReancrer suit les mots après une édition). Enveloppe { musique, news:[{ texte, elements }] }
+// (additif sur 1a, zéro migration). Modèle unifié : TOUT élément posé est un elements[] { type, debut, fin }.
+// Sauvegarde = brouillon localStorage (debounce 1 s, best-effort, JAMAIS l'autorité) + Blobs au blur, au
+// départ de page, et sur INACTIVITÉ. Débounce par setTimeout : PAS une interrogation (aucun setInterval).
+// FEUILLE_FLUSH_MS : coût prouvé = 1 écriture Blobs par flush (banc feuille-bench). 30 s choisi car le VERROU
+// de la relecture (lot 2) rend la fraîcheur serveur inutile → 30 s = moins d'écritures, chacune à 1 op. Le
+// ramener à 10 s n'échange QUE « plus d'écritures » contre « copie plus fraîche » : à rouvrir avec la mesure.
 const FEUILLE_FLUSH_MS = 30000;
-const _feuilleEtat = {}; // par sujetId : { charge, flushT, draftT, dernier }
+const _feuilleEtat = {};    // par sujetId : { flushT, draftT, dernier(JSON) }
+const _feuilleModele = {};  // par sujetId : { texte, elements:[], musique }
+const _feSel = {};          // par sujetId : { a, b } indices de mots sélectionnés ; a/b null = rien
+const _feCol = { 'Fiche':'#378ADD', 'Photo':'#1D9E75', 'Vidéo':'#EF9F27', 'Chiffre':'#7F77DD', 'Citation':'#CEA03C', 'Texte curation':'#8A8A98' };
 function _feuilleTA(id){ return document.getElementById('feuille-ta-'+id); }
 function _feuilleStat(id, t){ const e=document.getElementById('feuille-stat-'+id); if(e) e.textContent=t; }
 function _feuilleCle(id){ return 'feuille-draft-'+id; }
+function _feModeleVide(){ return { texte:'', elements:[], musique:'' }; }
+function _feModeleDepuis(f){ const n0=(f&&f.news&&f.news[0])||{};
+  return { texte:String(n0.texte||''), musique:String((f&&f.musique)||''),
+    elements:(Array.isArray(n0.elements)?n0.elements:[]).map(e=>({ cle:e.cle||feCleNeuve('e'), type:FEUILLE_PALETTE.includes(e.type)?e.type:'Fiche',
+      debut:Number.isInteger(e.debut)?e.debut:null, fin:Number.isInteger(e.fin)?e.fin:null, lien:String(e.lien||''), voixOff:!!e.voixOff, sonBase:!!e.sonBase, legende:String(e.legende||'') })) }; }
+function _feEnveloppe(id){ const M=_feuilleModele[id]||_feModeleVide(); return { musique:M.musique, news:[{ texte:M.texte, elements:M.elements }] }; }
+function _feJSON(id){ return JSON.stringify(_feEnveloppe(id)); }
 
 async function feuilleCharger(id){
-  const ta=_feuilleTA(id); if(!ta) return;
+  const wrap=document.getElementById('feuille-surface-'+id); if(!wrap) return;
   const st=(_feuilleEtat[id]=_feuilleEtat[id]||{});
   let draft=null; try{ draft=localStorage.getItem(_feuilleCle(id)); }catch(e){}
+  const poser=(serveurJSON, stat)=>{ _feSel[id]={a:null,b:null}; renderFeuilleSurface(id); _feuilleStat(id, stat); st.dernier=serveurJSON; };
   try{
     const r=await fetch('/.netlify/functions/feuille?id='+encodeURIComponent(id), {headers:_hdrsMembre()});
     const d=await r.json().catch(()=>({}));
     if(r.ok && d.ok){
-      const serveur=(d.feuille&&d.feuille.news&&d.feuille.news[0]&&d.feuille.news[0].texte)||'';
-      // brouillon local différent du serveur = travail non flushé → on le garde ; sinon serveur
-      ta.value=(draft!=null && draft!==serveur)?draft:serveur;
-      st.dernier=serveur; st.charge=true;
-      _feuilleStat(id, (draft!=null && draft!==serveur)?'brouillon local non sauvegardé':'à jour');
+      _feuilleModele[id]=_feModeleDepuis(d.feuille||null);
+      const jsServeur=_feJSON(id);
+      if(draft!=null && draft!==jsServeur){ try{ _feuilleModele[id]=_feModeleDepuis(JSON.parse(draft)); }catch(e2){} }
+      poser(jsServeur, (draft!=null && draft!==jsServeur)?'brouillon local non sauvegardé':'à jour');
     } else {
-      if(draft!=null) ta.value=draft;
-      _feuilleStat(id, r.status===403?'accès restreint':'hors ligne — brouillon local');
+      _feuilleModele[id]=_feModeleVide();
+      if(draft!=null){ try{ _feuilleModele[id]=_feModeleDepuis(JSON.parse(draft)); }catch(e2){} }
+      poser('', r.status===403?'accès restreint':'hors ligne — brouillon local');
     }
   }catch(e){
-    if(draft!=null) ta.value=draft;
-    _feuilleStat(id,'hors ligne — brouillon local');
+    _feuilleModele[id]=_feModeleVide();
+    if(draft!=null){ try{ _feuilleModele[id]=_feModeleDepuis(JSON.parse(draft)); }catch(e2){} }
+    poser('', 'hors ligne — brouillon local');
   }
 }
-function feuilleBrouillon(id, val){
-  const st=(_feuilleEtat[id]=_feuilleEtat[id]||{});
-  clearTimeout(st.draftT);
-  st.draftT=setTimeout(()=>{ try{ localStorage.setItem(_feuilleCle(id), val); }catch(e){} }, 1000);
+// Surface complète (chargement + après édition du texte). Le textarea n'est PAS re-rendu sur chaque frappe
+// (perte de curseur) : seuls le ruban de mots et la liste d'éléments sont re-rendus par morceaux.
+function renderFeuilleSurface(id){
+  const wrap=document.getElementById('feuille-surface-'+id); if(!wrap) return;
+  const M=_feuilleModele[id]||(_feuilleModele[id]=_feModeleVide());
+  wrap.innerHTML =
+    `<textarea id="feuille-ta-${id}" placeholder="Écrire le séquencier ici…" oninput="feuilleBrouillon('${id}')" onblur="feuilleTexteEdit('${id}')" style="width:100%;min-height:120px;resize:vertical;margin-bottom:8px">${escapeHtml(M.texte)}</textarea>`
+    + `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px">`
+      + FEUILLE_PALETTE.map(t=>`<button type="button" onclick="feuillePoser('${id}','${t}')" title="Poser sur les mots sélectionnés" style="font-size:11px;padding:3px 8px;border:1px solid ${_feCol[t]||'var(--border)'};background:var(--bg3);color:var(--text2);border-radius:5px;cursor:pointer">+ ${t}</button>`).join('')
+    + `</div>`
+    + `<div id="feuille-mots-${id}" style="font-size:13px;line-height:2;padding:8px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;min-height:36px;margin-bottom:8px"></div>`
+    + `<div id="feuille-els-${id}" style="margin-bottom:8px"></div>`
+    + `<div class="field"><div class="field-label" style="margin-bottom:4px;font-size:11px">Musique (lien, optionnel) — globale sur tout le film</div>`
+      + `<input type="url" id="feuille-mus-${id}" value="${escapeHtml(M.musique)}" placeholder="https://…" oninput="feuilleBrouillon('${id}')" onblur="feuilleMusique('${id}',this.value)" style="width:100%"></div>`;
+  _feRenderMots(id); _feRenderEls(id);
+}
+function _feRenderMots(id){
+  const el=document.getElementById('feuille-mots-'+id); if(!el) return;
+  const M=_feuilleModele[id]||_feModeleVide(), W=feMots(M.texte), sel=_feSel[id]||{a:null,b:null};
+  if(!W.length){ el.innerHTML='<span style="color:var(--text3)">(texte vide — écris ci-dessus, puis sélectionne des mots et pose un élément)</span>'; return; }
+  const lo=sel.a!=null&&sel.b!=null?Math.min(sel.a,sel.b):sel.a, hi=sel.a!=null&&sel.b!=null?Math.max(sel.a,sel.b):sel.a;
+  el.innerHTML = W.map((w,i)=>{
+    const e=(M.elements||[]).find(x=>x.debut!=null && i>=x.debut && i<=(x.fin!=null?x.fin:x.debut));
+    const inSel = sel.a!=null && i>=lo && i<=hi;
+    const c = e? (_feCol[e.type]||'#888') : null;
+    const style = `cursor:pointer;padding:1px 0;${c?`border-bottom:2px solid ${c};`:''}${inSel?'background:rgba(206,160,60,0.3);border-radius:2px;':''}`;
+    return `<span data-i="${i}" onclick="feuilleMotClic('${id}',${i})" style="${style}">${escapeHtml(w)}</span>`;
+  }).join(' ');
+}
+function _feRenderEls(id){
+  const el=document.getElementById('feuille-els-'+id); if(!el) return;
+  const M=_feuilleModele[id]||_feModeleVide(), W=feMots(M.texte);
+  if(!(M.elements||[]).length){ el.innerHTML=''; return; }
+  el.innerHTML = M.elements.map(e=>{
+    const apercu = e.debut!=null ? escapeHtml(W.slice(e.debut,(e.fin!=null?e.fin:e.debut)+1).join(' ').slice(0,60)) : '(non ancré)';
+    const estVideo = e.type==='Vidéo';
+    return `<div style="border:1px solid var(--border);border-left:3px solid ${_feCol[e.type]||'#888'};border-radius:6px;padding:6px 8px;margin-bottom:6px;font-size:11px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+        <strong style="color:${_feCol[e.type]||'var(--text2)'}">${e.type}</strong>
+        <span style="color:var(--text3);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">« ${apercu} »</span>
+        <button type="button" onclick="feuilleElementSuppr('${id}','${e.cle}')" title="Retirer" style="border:none;background:none;color:var(--alerte);cursor:pointer;font-size:13px">✕</button>
+      </div>
+      ${estVideo?`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:4px;align-items:center">
+        <input type="url" value="${escapeHtml(e.lien)}" placeholder="lien vidéo (jamais de fichier)…" oninput="feuilleElementChamp('${id}','${e.cle}','lien',this.value)" style="flex:1;min-width:150px;font-size:11px">
+        <label style="display:flex;gap:3px;align-items:center;color:var(--text2)"><input type="checkbox" ${e.voixOff?'checked':''} onchange="feuilleElementChamp('${id}','${e.cle}','voixOff',this.checked)"> voix off</label>
+        <label style="display:flex;gap:3px;align-items:center;color:var(--text2)"><input type="checkbox" ${e.sonBase?'checked':''} onchange="feuilleElementChamp('${id}','${e.cle}','sonBase',this.checked)"> son de base</label>
+      </div>`:''}
+      <input type="text" value="${escapeHtml(e.legende)}" placeholder="légende (optionnel)" oninput="feuilleElementChamp('${id}','${e.cle}','legende',this.value)" style="width:100%;font-size:11px;margin-top:4px">
+    </div>`;
+  }).join('');
+}
+// sélection aimantée aux mots : 1er clic = départ, 2e clic = fin de plage, clic suivant = nouveau départ
+function feuilleMotClic(id, i){ const sel=(_feSel[id]=_feSel[id]||{a:null,b:null});
+  if(sel.a==null || sel.b!=null){ sel.a=i; sel.b=null; } else { sel.b=i; } _feRenderMots(id); }
+function feuillePoser(id, type){ const M=_feuilleModele[id]; if(!M) return; const sel=_feSel[id]||{a:null,b:null};
+  if(sel.a==null){ _feuilleStat(id,'sélectionne d’abord un ou plusieurs mots'); return; }
+  const b0=sel.b==null?sel.a:sel.b, a=Math.min(sel.a,b0), b=Math.max(sel.a,b0);
+  M.elements.push({ cle:feCleNeuve('e'), type, debut:a, fin:b, lien:'', voixOff:false, sonBase:false, legende:'' });
+  M.elements.sort((x,y)=>(x.debut??0)-(y.debut??0)); _feSel[id]={a:null,b:null};
+  _feMarquerModifie(id); _feRenderMots(id); _feRenderEls(id); }
+function feuilleElementChamp(id, cle, champ, val){ const M=_feuilleModele[id]; const e=M&&(M.elements||[]).find(x=>x.cle===cle); if(!e) return; e[champ]=val; _feMarquerModifie(id); }
+function feuilleElementSuppr(id, cle){ const M=_feuilleModele[id]; if(!M) return; M.elements=(M.elements||[]).filter(x=>x.cle!==cle); _feMarquerModifie(id); _feRenderMots(id); _feRenderEls(id); }
+function feuilleTexteEdit(id){ const ta=_feuilleTA(id), M=_feuilleModele[id]; if(!ta||!M) return; const neuf=ta.value; if(neuf===M.texte) return;
+  const anc=M.texte; M.texte=neuf; feReancrer(M, anc); _feMarquerModifie(id); _feRenderMots(id); _feRenderEls(id); }
+function feuilleMusique(id, val){ const M=_feuilleModele[id]; if(!M||M.musique===val) return; M.musique=val; _feMarquerModifie(id); }
+// marque modifié : brouillon local (debounce 1 s) + flush Blobs sur inactivité — intègre le texte LIVE du textarea
+function _feMarquerModifie(id){ feuilleBrouillon(id); }
+function feuilleBrouillon(id){
+  const st=(_feuilleEtat[id]=_feuilleEtat[id]||{}), M=_feuilleModele[id]; if(!M) return;
+  const ta=_feuilleTA(id), liveTexte = ta? ta.value : M.texte;
+  const draftEnv = JSON.stringify({ musique:M.musique, news:[{ texte:liveTexte, elements:M.elements }] });
+  clearTimeout(st.draftT); st.draftT=setTimeout(()=>{ try{ localStorage.setItem(_feuilleCle(id), draftEnv); }catch(e){} }, 1000);
   _feuilleStat(id,'modifié…');
-  clearTimeout(st.flushT);                       // flush Blobs sur INACTIVITÉ (débounce, reprogrammé à chaque frappe)
-  st.flushT=setTimeout(()=>feuilleSauver(id), FEUILLE_FLUSH_MS);
+  clearTimeout(st.flushT); st.flushT=setTimeout(()=>feuilleSauver(id), FEUILLE_FLUSH_MS);  // débounce, PAS une interrogation
 }
 async function feuilleSauver(id){
-  const ta=_feuilleTA(id); if(!ta) return;
-  const st=(_feuilleEtat[id]=_feuilleEtat[id]||{});
+  const M=_feuilleModele[id]; if(!M) return; const st=(_feuilleEtat[id]=_feuilleEtat[id]||{});
   clearTimeout(st.flushT);
-  const val=ta.value;
-  if(st.dernier===val) return;                   // rien de neuf → AUCUNE écriture Blobs
+  const ta=_feuilleTA(id); if(ta && ta.value!==M.texte){ const anc=M.texte; M.texte=ta.value; feReancrer(M, anc); }  // intègre le texte non encore blurré
+  const js=_feJSON(id);
+  if(st.dernier===js) return;                   // rien de neuf → AUCUNE écriture Blobs
   try{
     const r=await fetch('/.netlify/functions/feuille?id='+encodeURIComponent(id),
-      {method:'PUT', headers:_hdrsMembre(), body:JSON.stringify({feuille:{news:[{texte:val}]}})});
+      {method:'PUT', headers:_hdrsMembre(), body:JSON.stringify({feuille:_feEnveloppe(id)})});
     const d=await r.json().catch(()=>({}));
-    if(r.ok && d.ok){ st.dernier=val; try{ localStorage.removeItem(_feuilleCle(id)); }catch(e){} _feuilleStat(id,'sauvegardé'); }
+    if(r.ok && d.ok){ st.dernier=js; try{ localStorage.removeItem(_feuilleCle(id)); }catch(e){} _feuilleStat(id,'sauvegardé'); }
     else _feuilleStat(id, r.status===403?'accès restreint':'échec — brouillon local gardé');
   }catch(e){ _feuilleStat(id,'hors ligne — brouillon local gardé'); }
 }
 // Flush au départ de la page / changement d'onglet : keepalive (sendBeacon ne peut pas poser x-rm-*).
 // best-effort, non bloquant ; le brouillon local reste le filet. Débounce only : aucun setInterval.
 function _feuilleFlushTous(){ try{
-  Object.keys(_feuilleEtat).forEach(id=>{ const ta=_feuilleTA(id), st=_feuilleEtat[id];
-    if(ta && st && st.dernier!==ta.value){
+  Object.keys(_feuilleModele).forEach(id=>{ const st=_feuilleEtat[id], M=_feuilleModele[id]; if(!st||!M) return;
+    const ta=_feuilleTA(id); if(ta && ta.value!==M.texte){ M.texte=ta.value; }   // best-effort ; pas de reancrer au départ de page
+    const js=_feJSON(id);
+    if(st.dernier!==js){
       fetch('/.netlify/functions/feuille?id='+encodeURIComponent(id),
-        {method:'PUT', headers:_hdrsMembre(), body:JSON.stringify({feuille:{news:[{texte:ta.value}]}}), keepalive:true}).catch(()=>{});
-      st.dernier=ta.value;
+        {method:'PUT', headers:_hdrsMembre(), body:JSON.stringify({feuille:_feEnveloppe(id)}), keepalive:true}).catch(()=>{});
+      st.dernier=js;
     }});
 }catch(e){} }
 window.addEventListener('pagehide', _feuilleFlushTous);
 window.addEventListener('visibilitychange', ()=>{ if(document.hidden) _feuilleFlushTous(); });
+
+// ─── Lot 1b — LA PLUME : modèle porté de la référence (feuille_ecriture.mjs), SIMPLIFIÉ ───
+// La palette retire les passages (liste/carte/date/pays) et les marques orange : feReancrer ne remappe donc
+// QUE les ancres d'éléments (elements[].debut/fin), pas de dit/orange/passages → plus simple que la référence.
+// Citations et chiffres sont relus depuis le texte (guillemets / mot), donc suivent le texte sans remap d'indices.
+const FEUILLE_PALETTE = ['Fiche', 'Photo', 'Vidéo', 'Chiffre', 'Citation', 'Texte curation'];
+const feMots = t => String(t || '').trim() ? String(t).trim().split(/\s+/) : [];
+let _feCle = 0;
+const feCleNeuve = p => p + '_' + Date.now().toString(36) + '_' + (++_feCle);
+const _feNorm = w => String(w).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+// diff mot à mot (plus longue sous-suite commune, insensible casse/accents/ponctuation) : [{t:'='|'-'|'+', m}]
+function feDiffMots(a, b) {
+  const A = feMots(a), B = feMots(b), x = A.map(_feNorm), y = B.map(_feNorm), n = A.length, m = B.length;
+  const L = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = x[i] === y[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const R = []; let i = 0, j = 0;
+  while (i < n && j < m) { if (x[i] === y[j]) { R.push({ t: '=', m: B[j] }); i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) R.push({ t: '-', m: A[i++] }); else R.push({ t: '+', m: B[j++] }); }
+  while (i < n) R.push({ t: '-', m: A[i++] }); while (j < m) R.push({ t: '+', m: B[j++] });
+  return R;
+}
+// réancrage des ancres d'éléments après modification du texte : mot gardé → même place ; mot retiré → le mot
+// qui le suivait (règle de la référence). news = { texte, elements:[{debut,fin}] } ; ancien = texte d'avant.
+function feReancrer(news, ancien) {
+  const A = feMots(ancien), B = feMots(news.texte || ''), n = A.length, m = B.length;
+  if (A.join(' ') === B.join(' ')) return news;
+  const L = Array.from({ length: n + 1 }, () => new Int32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const map = new Array(n + 1).fill(null); let i = 0, j = 0;
+  while (i < n && j < m) { if (A[i] === B[j]) { map[i] = j; i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++; }
+  map[n] = m; for (let k = n - 1; k >= 0; k--) if (map[k] == null) map[k] = map[k + 1];
+  const f = x => x == null ? null : map[Math.min(x, n)];
+  // fin INCLUSIVE (un élément d'un seul mot a debut===fin) : on n'annule la fin que si elle passe AVANT le début.
+  (news.elements || []).forEach(E => { E.debut = f(E.debut); E.fin = f(E.fin); if (E.fin != null && E.debut != null && E.fin < E.debut) E.fin = E.debut; });
+  return news;
+}
 
 // ─── TRANSITIONS AUTOMATIQUES DE STATUT ───
 const STATUT_ORDER=['Brief / Idée','Séquencier en cours','Séquencier validé','En tournage','Post-prod','Montage','Retours','Validation chef','PAD'];

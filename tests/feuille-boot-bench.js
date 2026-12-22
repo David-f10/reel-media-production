@@ -61,7 +61,7 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
 
     // ── INERTIE : panne réseau de la feuille → feuilleCharger ne lève pas ──
     const res = await page.evaluate(async () => {
-      const ta = document.createElement('textarea'); ta.id = 'feuille-ta-X'; document.body.appendChild(ta);
+      const sf = document.createElement('div'); sf.id = 'feuille-surface-X'; document.body.appendChild(sf);
       const st = document.createElement('div'); st.id = 'feuille-stat-X'; document.body.appendChild(st);
       const vrai = window.fetch; window.fetch = () => Promise.reject(new Error('réseau coupé'));
       let threw = false;
