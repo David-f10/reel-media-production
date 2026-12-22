@@ -7244,23 +7244,27 @@ function _feuilleCle(id){ return 'feuille-draft-'+id; }
 async function feuilleCharger(id){
   const ta=_feuilleTA(id); if(!ta) return;
   const st=(_feuilleEtat[id]=_feuilleEtat[id]||{});
+  // Tant que le serveur n'a pas répondu OK : NON chargé → zone inerte + sauvegarde interdite. On n'écrit
+  // JAMAIS par-dessus un état qu'on n'a pas pu lire (sinon on écrase le séquencier réel encore en base).
+  st.charge=false; ta.disabled=true;
   let draft=null; try{ draft=localStorage.getItem(_feuilleCle(id)); }catch(e){}
   try{
     const r=await fetch('/.netlify/functions/feuille?id='+encodeURIComponent(id), {headers:_hdrsMembre()});
     const d=await r.json().catch(()=>({}));
     if(r.ok && d.ok){
       const serveur=(d.feuille&&d.feuille.news&&d.feuille.news[0]&&d.feuille.news[0].texte)||'';
-      // brouillon local différent du serveur = travail non flushé → on le garde ; sinon serveur
       ta.value=(draft!=null && draft!==serveur)?draft:serveur;
-      st.dernier=serveur; st.charge=true;
+      st.dernier=serveur; st.charge=true; ta.disabled=false;
       _feuilleStat(id, (draft!=null && draft!==serveur)?'brouillon local non sauvegardé':'à jour');
     } else {
-      if(draft!=null) ta.value=draft;
-      _feuilleStat(id, r.status===403?'accès restreint':'hors ligne — brouillon local');
+      // Lecture IMPOSSIBLE (ok:false) ≠ feuille absente : on montre le brouillon local en lecture seule,
+      // mais charge reste false → aucune sauvegarde ne partira écraser le serveur.
+      ta.value = draft!=null ? draft : '';
+      _feuilleStat(id, r.status===403?'accès restreint':'lecture impossible — sauvegarde désactivée (rouvre la fiche)');
     }
   }catch(e){
-    if(draft!=null) ta.value=draft;
-    _feuilleStat(id,'hors ligne — brouillon local');
+    ta.value = draft!=null ? draft : '';
+    _feuilleStat(id,'lecture impossible — sauvegarde désactivée (rouvre la fiche)');
   }
 }
 function feuilleBrouillon(id, val){
@@ -7274,6 +7278,7 @@ function feuilleBrouillon(id, val){
 async function feuilleSauver(id){
   const ta=_feuilleTA(id); if(!ta) return;
   const st=(_feuilleEtat[id]=_feuilleEtat[id]||{});
+  if(!st.charge){ _feuilleStat(id,'non chargé — sauvegarde désactivée'); return; }  // jamais écrire par-dessus un état non lu
   clearTimeout(st.flushT);
   const val=ta.value;
   if(st.dernier===val) return;                   // rien de neuf → AUCUNE écriture Blobs
@@ -7289,7 +7294,7 @@ async function feuilleSauver(id){
 // best-effort, non bloquant ; le brouillon local reste le filet. Débounce only : aucun setInterval.
 function _feuilleFlushTous(){ try{
   Object.keys(_feuilleEtat).forEach(id=>{ const ta=_feuilleTA(id), st=_feuilleEtat[id];
-    if(ta && st && st.dernier!==ta.value){
+    if(ta && st && st.charge && st.dernier!==ta.value){   // st.charge : jamais flusher un état non lu
       fetch('/.netlify/functions/feuille?id='+encodeURIComponent(id),
         {method:'PUT', headers:_hdrsMembre(), body:JSON.stringify({feuille:{news:[{texte:ta.value}]}}), keepalive:true}).catch(()=>{});
       st.dernier=ta.value;

@@ -59,17 +59,25 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
     ok('#4 fonctions feuille définies + FEUILLE_FLUSH_MS=30000 [' + boot.flush + ']',
       boot.feuilleCharger && boot.feuilleSauver && boot.flush === 30000);
 
-    // ── INERTIE : panne réseau de la feuille → feuilleCharger ne lève pas ──
+    // ── INERTIE + PERTE DE DONNÉES : lecture en panne → feuilleCharger ne lève pas, ET aucune sauvegarde derrière ──
     const res = await page.evaluate(async () => {
       const ta = document.createElement('textarea'); ta.id = 'feuille-ta-X'; document.body.appendChild(ta);
       const st = document.createElement('div'); st.id = 'feuille-stat-X'; document.body.appendChild(st);
-      const vrai = window.fetch; window.fetch = () => Promise.reject(new Error('réseau coupé'));
+      let puts = 0;
+      const vrai = window.fetch;
+      window.fetch = (url, opt) => { if (opt && opt.method === 'PUT') puts++; return Promise.reject(new Error('réseau coupé')); };
       let threw = false;
       try { await feuilleCharger('X'); } catch (e) { threw = true; }
+      // La lecture a échoué → NE JAMAIS écrire par-dessus : on tape du texte et on force une sauvegarde.
+      ta.value = 'ECRASEMENT POSSIBLE ?';
+      try { await feuilleSauver('X'); } catch (e) {}
+      const disabled = ta.disabled;
       window.fetch = vrai;
-      return { threw, stat: st.textContent };
+      return { threw, stat: st.textContent, puts, disabled };
     });
-    ok('⛔ #5 panne réseau feuille → feuilleCharger n\'a PAS levé [' + res.stat + ']', res.threw === false);
+    ok('⛔ #5 lecture en panne → feuilleCharger n\'a PAS levé [' + res.stat + ']', res.threw === false);
+    ok('⛔ #6 lecture en panne → AUCUNE sauvegarde (0 PUT) ne part écraser le serveur [puts=' + res.puts + ']', res.puts === 0);
+    ok('#6 zone de texte inerte tant que non chargé [disabled=' + res.disabled + ']', res.disabled === true);
 
     console.log('\n' + (fails ? '\x1b[31m' + fails + ' FAIL' : '\x1b[32mTOUT VERT') + '\x1b[0m');
   } catch (e) {
