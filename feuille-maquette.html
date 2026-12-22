@@ -6,78 +6,76 @@
 <title>Maquette — Fenêtre Séquencier (lot 5)</title>
 <!--
   MAQUETTE STATIQUE — lot 5. But : montrer la FORME de la fenêtre avant de la coder.
-  Faux séquencier réaliste (contenu neutre, aucun nom réel). Thème SOMBRE (HAVANA, patron #video-player-modal).
-  ⚠️ Les captures 02/03 de la référence montrent la surface d'écriture de Desk en CLAIR ; j'ai gardé HAVANA
-     SOMBRE selon la consigne « HAVANA reste SOMBRE ». À confirmer en revue.
+  Faux séquencier réaliste (contenu neutre, aucun nom réel).
+  THÈME : surface d'écriture CLAIRE (fidèle aux captures 02/03 de Desk : barre haute sombre, corps blanc),
+  choix confirmé par David. L'app HAVANA reste sombre ; la fenêtre du séquencier est claire, comme chez Desk.
   Ce qui N'EST PAS copié de Desk (col. 3 des captures) : Lieu/Pays lié/Carte/Date/Pays cité, teaser, durées à la
   seconde, aperçu 9:16, Avec/Cadre/Deux photos, étapes Voix/Calage, import Word + IA, numérotation 01A/01B,
   sous-titres cachés, mot-clé orange, Liste/À retenir, lien à jeton (remplacé par les comptes).
 -->
 <style>
   :root{
-    --bg:#0E0E14; --panel:#16161F; --panel2:#1C1C28; --line:#2A2A3A; --line2:#343446;
-    --text:#D7D7E3; --text2:#9A9AAC; --text3:#6B6B7D;
-    --fiche:#378ADD; --photo:#1D9E75; --video:#EF9F27; --chiffre:#7F77DD; --citation:#CEA03C; --curation:#8A8A98;
-    --rouge:#E6476A; --vert:#1D9E75; --or:#CEA03C;
+    --bg:#F4F5F7; --panel:#FFFFFF; --panel2:#F7F8FA; --line:#E4E6EC; --line2:#CDD1DB;
+    --text:#1E2230; --text2:#5A6072; --text3:#99A0AF;
+    --nav:#171C2B; --nav-line:#2A3042; --nav-text:#E7E9F0; --nav-text2:#A7ACBD;
+    --fiche:#2F7FD1; --photo:#179268; --video:#E0901E; --chiffre:#6E63D6; --citation:#B98D22; --curation:#7E8798;
+    --rouge:#D63B5C; --vert:#179268; --or:#B98D22;
     --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
   }
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);font-size:14px;line-height:1.5}
   /* strip de revue (hors fenêtre) */
-  .revue{position:fixed;top:0;left:0;right:0;z-index:50;background:#000;border-bottom:1px solid var(--line);
-    padding:6px 12px;display:flex;gap:8px;align-items:center;font-size:12px;color:var(--text2);flex-wrap:wrap}
-  .revue b{color:var(--text)}
-  .revue button{font:inherit;font-size:12px;padding:4px 10px;border-radius:6px;border:1px solid var(--line2);
-    background:var(--panel2);color:var(--text2);cursor:pointer}
+  .revue{position:fixed;top:0;left:0;right:0;z-index:50;background:#0E0E14;border-bottom:1px solid #000;
+    padding:6px 12px;display:flex;gap:8px;align-items:center;font-size:12px;color:#9A9AAC;flex-wrap:wrap}
+  .revue b{color:#fff}
+  .revue button{font:inherit;font-size:12px;padding:4px 10px;border-radius:6px;border:1px solid #343446;
+    background:#1C1C28;color:#C8C8D8;cursor:pointer}
   .revue button.on{background:var(--fiche);border-color:var(--fiche);color:#fff}
   .win{position:fixed;inset:34px 0 0 0;background:var(--bg);display:flex;flex-direction:column;overflow:hidden}
 
-  /* bandeau haut */
-  .topbar{display:flex;align-items:center;gap:14px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
-  .topbar .titre{font-weight:600;font-size:15px}
-  .topbar .etat{font-size:12px;color:var(--text2)}
+  /* bandeau haut (sombre, fidèle à Desk) */
+  .topbar{display:flex;align-items:center;gap:14px;padding:10px 16px;background:var(--nav);color:var(--nav-text);border-bottom:1px solid var(--nav-line)}
+  .topbar .titre{font-weight:600;font-size:15px;color:#fff}
+  .topbar .etat{font-size:12px;color:var(--nav-text2)}
   .topbar .sp{flex:1}
-  .btn{font:inherit;font-size:13px;padding:6px 12px;border-radius:7px;border:1px solid var(--line2);background:var(--panel2);color:var(--text);cursor:pointer;white-space:nowrap}
-  .btn.rouge{border-color:var(--rouge);color:#ff9bb0;background:rgba(230,71,106,.08)}
-  .btn.primaire{background:var(--fiche);border-color:var(--fiche);color:#fff}
-  .btn.valider{background:var(--vert);border-color:var(--vert);color:#fff}
+  .tbtn{font:inherit;font-size:13px;padding:6px 12px;border-radius:7px;border:1px solid var(--nav-line);background:#222a3d;color:var(--nav-text);cursor:pointer;white-space:nowrap}
+  .tbtn.rouge{border-color:#6a2435;color:#ff9bb0;background:rgba(214,59,92,.14)}
+  .tbtn.valider{background:var(--vert);border-color:var(--vert);color:#fff}
 
   /* bandeaux de retour */
   .bandeau{display:none;align-items:center;gap:10px;padding:9px 16px;font-size:13px}
   .bandeau .pt{width:9px;height:9px;border-radius:50%}
-  body[data-etat="corrections"] .bandeau.rouge{display:flex;background:rgba(230,71,106,.1);border-bottom:1px solid var(--rouge);color:#ffb3c2}
+  body[data-etat="corrections"] .bandeau.rouge{display:flex;background:#FBE9ED;border-bottom:1px solid #f1c6d0;color:#a3203c}
   body[data-etat="corrections"] .bandeau.rouge .pt{background:var(--rouge)}
-  body[data-etat="validee"] .bandeau.vert{display:flex;background:rgba(29,158,117,.1);border-bottom:1px solid var(--vert);color:#9fe3c9}
+  body[data-etat="validee"] .bandeau.vert{display:flex;background:#E4F5EE;border-bottom:1px solid #bfe6d6;color:#0f6b4b}
   body[data-etat="validee"] .bandeau.vert .pt{background:var(--vert)}
 
-  .body{flex:1;display:flex;min-height:0;overflow:auto}
+  .body{flex:1;display:flex;min-height:0;overflow:auto;background:var(--bg)}
   .center{flex:1;min-width:0;padding:22px 26px;max-width:760px}
   .infobar{display:flex;gap:14px;align-items:center;margin-bottom:14px;color:var(--text2);font-size:12px}
   .infobar .n{color:var(--vert);font-weight:600}
-  .prose{font-size:16px;line-height:2.05}
-  .prose .mot{cursor:default}
+  .prose{font-size:16px;line-height:2.05;color:#23283a}
   /* étiquette colorée posée DANS le texte au début du passage */
   .lab{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.03em;color:#fff;
     padding:1px 6px;border-radius:4px;margin-right:4px;vertical-align:2px}
   .lab.fiche{background:var(--fiche)} .lab.photo{background:var(--photo)} .lab.video{background:var(--video)}
-  .lab.citation{background:var(--citation);color:#1a1405} .lab.chiffre{background:var(--chiffre)} .lab.curation{background:var(--curation)}
-  .passage{border-radius:3px;padding:0 1px}
+  .lab.citation{background:var(--citation)} .lab.chiffre{background:var(--chiffre)} .lab.curation{background:var(--curation)}
   .passage.fiche{box-shadow:inset 0 -2px 0 var(--fiche)} .passage.photo{box-shadow:inset 0 -2px 0 var(--photo)}
-  .passage.citation{box-shadow:inset 0 -2px 0 var(--citation)} .passage.chiffre{background:rgba(127,119,221,.16)}
-  .modif{margin-top:16px;font-size:12px;padding:5px 10px;border:1px solid var(--line2);border-radius:6px;background:var(--panel2);color:var(--text2);cursor:pointer}
-  body[data-etat="corrections"] .modif,body[data-etat="corrections"] .center .prose{opacity:.75}
-  .verrou-note{display:none;margin-top:12px;font-size:12px;color:var(--video)}
+  .passage.citation{box-shadow:inset 0 -2px 0 var(--citation)} .passage.chiffre{background:rgba(110,99,214,.14);border-radius:3px;padding:0 2px}
+  .modif{margin-top:16px;font-size:12px;padding:5px 10px;border:1px solid var(--line2);border-radius:6px;background:var(--panel);color:var(--text2);cursor:pointer}
+  body[data-etat="corrections"] .modif,body[data-etat="corrections"] .center .prose{opacity:.7}
+  .verrou-note{display:none;margin-top:12px;font-size:12px;color:#9a6a12}
   body[data-etat="corrections"] .verrou-note{display:block}
 
   /* colonne de droite : une carte par élément, reliée par un pointillé */
   .right{width:360px;flex:none;border-left:1px solid var(--line);padding:18px 16px 40px;background:var(--panel)}
   .right .count{font-size:12px;color:var(--text2);margin-bottom:12px}
-  .card{position:relative;border:1px solid var(--line);border-radius:9px;background:var(--panel2);padding:10px;margin-bottom:26px}
+  .card{position:relative;border:1px solid var(--line);border-radius:9px;background:var(--panel);padding:10px;margin-bottom:26px;box-shadow:0 1px 2px rgba(20,25,40,.04)}
   .card::before{content:"";position:absolute;left:-17px;top:22px;width:14px;border-top:2px dotted var(--line2)}
   .card::after{content:"";position:absolute;left:-20px;top:19px;width:7px;height:7px;border-radius:50%;background:var(--line2)}
   .card .head{display:flex;align-items:center;gap:8px;margin-bottom:6px}
-  .card .vign{width:66px;height:42px;border-radius:5px;background:linear-gradient(135deg,#2a2a3a,#1b1b26);flex:none;display:flex;align-items:center;justify-content:center;color:var(--text3);font-size:9px}
-  .card .nb{width:66px;height:42px;border-radius:5px;background:#101018;border:1px solid var(--chiffre);display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .card .vign{width:66px;height:42px;border-radius:5px;background:linear-gradient(135deg,#e9ebf0,#dcdfe7);flex:none;display:flex;align-items:center;justify-content:center;color:var(--text3);font-size:9px}
+  .card .nb{width:66px;height:42px;border-radius:5px;background:#171C2B;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff}
   .card .nb b{font-size:15px;line-height:1} .card .nb span{font-size:8px;background:var(--rouge);color:#fff;padding:0 4px;border-radius:3px;margin-top:2px}
   .card .meta{flex:1;min-width:0}
   .card .sur{font-size:12px;color:var(--text)} .card .leg{font-size:11px;color:var(--text2);margin-top:2px}
@@ -85,7 +83,7 @@
 
   /* menu de sélection au curseur */
   .menu{display:none;position:absolute;z-index:30;left:150px;top:230px;width:300px;background:var(--panel);
-    border:1px solid var(--line2);border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.6);overflow:hidden}
+    border:1px solid var(--line2);border-radius:10px;box-shadow:0 14px 44px rgba(20,25,40,.22);overflow:hidden}
   body[data-etat="menu"] .menu{display:block}
   .menu .m-top{padding:9px 12px;font-size:12px;color:var(--text2);border-bottom:1px solid var(--line);font-style:italic}
   .menu .m-row{display:flex;align-items:center;gap:10px;padding:8px 12px;cursor:pointer}
@@ -99,8 +97,7 @@
   body[data-etat="corrections"] .right,body[data-etat="validee"] .right{display:none}
   .panel h3{margin:0 0 2px;font-size:14px} .panel .sub{font-size:12px;color:var(--text2);margin-bottom:12px}
   .badge{display:inline-block;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px}
-  .badge.corrige{background:rgba(206,160,60,.15);color:var(--or)}
-  .badge.valide{background:rgba(29,158,117,.15);color:var(--vert)}
+  .badge.corrige{background:rgba(185,141,34,.15);color:var(--or)}
   .sugg{border-left:3px solid var(--line2);background:var(--panel2);border-radius:0 7px 7px 0;padding:8px 10px;margin-bottom:8px;font-size:12px}
   .sugg.barrer{border-left-color:var(--rouge)} .sugg.ajouter{border-left-color:var(--vert)} .sugg.commenter{border-left-color:var(--citation)}
   .sugg .qui{color:var(--text3);font-size:11px;margin-bottom:2px}
@@ -110,6 +107,9 @@
   .journal{margin-top:12px;border-top:1px solid var(--line);padding-top:10px;font-size:11px;color:var(--text2)}
   .journal .j{padding:2px 0} .journal b{color:var(--text)}
   .panel .foot{margin-top:14px;display:flex;flex-direction:column;gap:8px}
+  .pbtn{font:inherit;font-size:13px;padding:7px 12px;border-radius:7px;border:1px solid var(--line2);background:var(--panel);color:var(--text);cursor:pointer}
+  .pbtn.primaire{background:var(--fiche);border-color:var(--fiche);color:#fff}
+  .pbtn.valider{background:var(--vert);border-color:var(--vert);color:#fff}
   @media(max-width:860px){ .right,.panel{width:300px} .center{padding:16px} }
 </style>
 </head>
@@ -121,19 +121,19 @@
   <button data-go="menu">Menu de sélection</button>
   <button data-go="corrections">Retour corrections</button>
   <button data-go="validee">Validée</button>
-  <span style="color:var(--text3)">· contenu factice, aucun nom réel · thème sombre (à confirmer)</span>
+  <span style="color:#6B6B7D">· contenu factice, aucun nom réel · surface claire (fidèle à Desk)</span>
 </div>
 
 <div class="win">
-  <!-- BANDEAU HAUT -->
+  <!-- BANDEAU HAUT (sombre) -->
   <div class="topbar">
     <span class="titre">SEQ-204 · Réel Média</span>
     <span class="etat">Feuille d'écriture · enregistrée 17:20</span>
     <span class="sp"></span>
-    <button class="btn rouge">Relecture des chefs · 3</button>
-    <button class="btn">Liste avant envoi</button>
-    <button class="btn">Fermer</button>
-    <button class="btn valider">Valider la Feuille</button>
+    <button class="tbtn rouge">Relecture des chefs · 3</button>
+    <button class="tbtn">Liste avant envoi</button>
+    <button class="tbtn">Fermer</button>
+    <button class="tbtn valider">Valider la Feuille</button>
   </div>
 
   <!-- BANDEAUX DE RETOUR -->
@@ -178,11 +178,11 @@
     <div class="panel">
       <h3>Relecture des chefs</h3>
       <div class="sub"><span class="badge corrige">CORRIGÉ</span> · avec leurs comptes · « Je valide » du chef</div>
-      <div class="sub" style="color:var(--video)">Texte verrouillé pendant la relecture : accepte les suggestions ci-dessous. Les médias restent libres.</div>
+      <div class="sub" style="color:#9a6a12">Texte verrouillé pendant la relecture : accepte les suggestions ci-dessous. Les médias restent libres.</div>
 
       <div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0 8px">
         <b style="font-size:12px">Suggestions en attente (3)</b>
-        <button class="btn primaire" style="font-size:12px;padding:4px 10px">Tout accepter</button>
+        <button class="pbtn primaire" style="font-size:12px;padding:4px 10px">Tout accepter</button>
       </div>
       <div class="sugg barrer"><div class="qui">Chef A · 16:01</div>✂ barrer « ce matin »<div class="act"><button>Accepter</button><button class="no">Annuler</button></div></div>
       <div class="sugg ajouter"><div class="qui">Chef A · 16:02</div>➕ après « record » : « historique »<div class="act"><button>Accepter</button><button class="no">Annuler</button></div></div>
@@ -197,8 +197,8 @@
         <div class="j"><b>Chef A</b> · 16:40 · ✓ a validé</div>
       </div>
       <div class="foot">
-        <button class="btn">Clore la relecture</button>
-        <button class="btn valider">Valider la Feuille</button>
+        <button class="pbtn">Clore la relecture</button>
+        <button class="pbtn valider">Valider la Feuille</button>
       </div>
     </div>
   </div>
