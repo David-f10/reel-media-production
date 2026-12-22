@@ -7243,12 +7243,14 @@ const _feCol = { 'Fiche':'#378ADD', 'Photo':'#1D9E75', 'Vidéo':'#EF9F27', 'Chif
 function _feuilleTA(id){ return document.getElementById('feuille-ta-'+id); }
 function _feuilleStat(id, t){ const e=document.getElementById('feuille-stat-'+id); if(e) e.textContent=t; }
 function _feuilleCle(id){ return 'feuille-draft-'+id; }
-function _feModeleVide(){ return { texte:'', elements:[], musique:'' }; }
+function _feModeleVide(){ return { texte:'', elements:[], musique:'', decisions:{}, journal:[], enRelecture:false }; }
 function _feModeleDepuis(f){ const n0=(f&&f.news&&f.news[0])||{};
   return { texte:String(n0.texte||''), musique:String((f&&f.musique)||''),
+    decisions:(f&&typeof f.decisions==='object'&&f.decisions)||{}, journal:[], enRelecture:false,
     elements:(Array.isArray(n0.elements)?n0.elements:[]).map(e=>({ cle:e.cle||feCleNeuve('e'), type:FEUILLE_PALETTE.includes(e.type)?e.type:'Fiche',
       debut:Number.isInteger(e.debut)?e.debut:null, fin:Number.isInteger(e.fin)?e.fin:null, lien:String(e.lien||''), voixOff:!!e.voixOff, sonBase:!!e.sonBase, legende:String(e.legende||'') })) }; }
-function _feEnveloppe(id){ const M=_feuilleModele[id]||_feModeleVide(); return { musique:M.musique, news:[{ texte:M.texte, elements:M.elements }] }; }
+// enveloppe sauvegardée = doc (texte, elements, musique, DÉCISIONS du journaliste). Le journal vit à part (ajout seul serveur).
+function _feEnveloppe(id){ const M=_feuilleModele[id]||_feModeleVide(); return { musique:M.musique, decisions:M.decisions||{}, news:[{ texte:M.texte, elements:M.elements }] }; }
 function _feJSON(id){ return JSON.stringify(_feEnveloppe(id)); }
 
 async function feuilleCharger(id){
@@ -7256,7 +7258,7 @@ async function feuilleCharger(id){
   const st=(_feuilleEtat[id]=_feuilleEtat[id]||{});
   st.charge=false;                         // NON chargé tant que le serveur n'a pas répondu OK
   let draft=null; try{ draft=localStorage.getItem(_feuilleCle(id)); }catch(e){}
-  const poserSucces=(serveurJSON, stat)=>{ st.charge=true; _feSel[id]={a:null,b:null}; renderFeuilleSurface(id); _feuilleStat(id, stat); st.dernier=serveurJSON; };
+  const poserSucces=async (serveurJSON, stat)=>{ st.charge=true; await feuilleChargerJournal(id); _feSel[id]={a:null,b:null}; renderFeuilleSurface(id); _feuilleStat(id, stat); st.dernier=serveurJSON; };
   // Lecture IMPOSSIBLE ≠ feuille absente : on n'affiche PAS la surface éditable (donc AUCUNE écriture possible
   // → jamais d'écrasement d'un état non lu). Message + brouillon local en lecture seule. charge reste false.
   const poserEchec=(msg)=>{ st.charge=false;
@@ -7271,7 +7273,7 @@ async function feuilleCharger(id){
       _feuilleModele[id]=_feModeleDepuis(d.feuille||null);
       const jsServeur=_feJSON(id);
       if(draft!=null && draft!==jsServeur){ try{ _feuilleModele[id]=_feModeleDepuis(JSON.parse(draft)); }catch(e2){} }
-      poserSucces(jsServeur, (draft!=null && draft!==jsServeur)?'brouillon local non sauvegardé':'à jour');
+      await poserSucces(jsServeur, (draft!=null && draft!==jsServeur)?'brouillon local non sauvegardé':'à jour');
     } else {
       poserEchec(r.status===403?'accès restreint — séquencier non visible':'lecture impossible — sauvegarde désactivée (rouvre la fiche)');
     }
@@ -7279,21 +7281,126 @@ async function feuilleCharger(id){
     poserEchec('lecture impossible — sauvegarde désactivée (rouvre la fiche)');
   }
 }
+// Journal (relecture) : list + N get côté serveur, NON périodique (à l'ouverture + au push du lot 3). best-effort.
+async function feuilleChargerJournal(id){
+  const M=_feuilleModele[id]; if(!M) return;
+  try{
+    const r=await fetch('/.netlify/functions/feuille?id='+encodeURIComponent(id)+'&journal=1', {headers:_hdrsMembre()});
+    const d=await r.json().catch(()=>({}));
+    if(r.ok && d.ok){ M.journal=Array.isArray(d.journal)?d.journal:[]; M.enRelecture=!!d.enRelecture; }
+  }catch(e){ /* non bloquant : la relecture ne s'affiche pas, l'écriture reste possible */ }
+}
+// ─── VERROU DE TEXTE : CÔTÉ NAVIGATEUR, PAR CHOIX (décision David) ───
+// Pendant la relecture, la zone de prose passe en lecture seule (+ palette gelée). Le verrou sert la COHÉRENCE
+// DES ANCRES — ne pas invalider les suggestions ancrées en caractères en éditant le texte dessous — PAS la
+// confidentialité : celle-ci est portée par le CLOISONNEMENT (accès Externe → 403), DÉJÀ au serveur et qui le reste.
+// Qui le contournerait ? Un membre authentifié, par la console, sur SON PROPRE séquencier ; dégât auto-infligé et
+// réparable (ses ancres dérivent, les suggestions passent en « ne s'applique plus »). Le mettre au serveur coûterait
+// +1 get sur 100 % des sauvegardes, pour toujours — refusé. ⛔ NE PAS « corriger » en le déplaçant au serveur.
+function _feVerrou(id){ const M=_feuilleModele[id]; return !!(M && M.enRelecture); }
+// ouvrir / fermer la relecture (marqueur serveur, ajout seul)
+async function feuilleRelecture(id, ouvrir){
+  const st=_feuilleEtat[id]; if(!st||!st.charge) return;
+  try{
+    const r=await fetch('/.netlify/functions/feuille?id='+encodeURIComponent(id)+'&action=relecture',
+      {method:'POST', headers:_hdrsMembre(), body:JSON.stringify({ouvrir:!!ouvrir})});
+    const d=await r.json().catch(()=>({}));
+    if(r.ok && d.ok){ await feuilleChargerJournal(id); renderFeuilleSurface(id); }
+    else _feuilleStat(id,'action relecture impossible');
+  }catch(e){ _feuilleStat(id,'action relecture impossible'); }
+}
+// suggestion d'un chef (SON compte, estampillé serveur) : capture la sélection de CARACTÈRES + 40 car. de contexte
+async function feuilleSuggerer(id, type){
+  const M=_feuilleModele[id], ta=_feuilleTA(id); if(!M||!ta) return;
+  let payload;
+  if(type==='valide'){ payload={ type:'valide' }; }
+  else {
+    const a=ta.selectionStart, b=ta.selectionEnd, t=ta.value, vise=t.slice(a,b);
+    if(type!=='ajouter' && !vise){ _feuilleStat(id,'sélectionne d’abord le passage visé'); return; }
+    payload={ type, zone:'news', a, b, vise, avant:t.slice(Math.max(0,a-40),a), apres:t.slice(b,b+40) };
+    if(type==='ajouter'||type==='commenter'){ const txt=prompt(type==='ajouter'?'Texte à ajouter :':'Commentaire :'); if(txt==null||!txt.trim()) return; payload.texte=txt.trim(); }
+  }
+  try{
+    const r=await fetch('/.netlify/functions/feuille?id='+encodeURIComponent(id)+'&action=journal',
+      {method:'POST', headers:_hdrsMembre(), body:JSON.stringify(payload)});
+    const d=await r.json().catch(()=>({}));
+    if(r.ok && d.ok){ await feuilleChargerJournal(id); renderFeuilleSurface(id); }
+    else _feuilleStat(id, (d&&d.error)||'suggestion refusée');
+  }catch(e){ _feuilleStat(id,'suggestion impossible'); }
+}
+// journaliste : accepter (appliquer) / refuser une suggestion — HORS relecture (texte déverrouillé)
+function feuilleAccepter(id, entryId){
+  const M=_feuilleModele[id]; if(!M||_feVerrou(id)) return;
+  const E=(M.journal||[]).find(e=>e.id===entryId); if(!E) return;
+  const res=feAppliquer(M, E); M.decisions=M.decisions||{};
+  M.decisions[entryId]={ etat:res.etat, ...(res.avant!=null?{avant:res.avant}:{}), ...(res.apres!=null?{apres:res.apres}:{}) };
+  _feMarquerModifie(id); renderFeuilleSurface(id);
+  if(res.etat==='ne_s_applique_plus') _feuilleStat(id,'cette suggestion ne s’applique plus');
+}
+function feuilleRefuser(id, entryId){
+  const M=_feuilleModele[id]; if(!M||_feVerrou(id)) return;
+  const E=(M.journal||[]).find(e=>e.id===entryId); if(!E) return;
+  const D=(M.decisions||{})[entryId]; if(D && D.etat==='acceptee') feAnnuler(M, E, D);
+  M.decisions=M.decisions||{}; M.decisions[entryId]={ etat:'annulee' };
+  _feMarquerModifie(id); renderFeuilleSurface(id);
+}
 // Surface complète (chargement + après édition du texte). Le textarea n'est PAS re-rendu sur chaque frappe
 // (perte de curseur) : seuls le ruban de mots et la liste d'éléments sont re-rendus par morceaux.
 function renderFeuilleSurface(id){
   const wrap=document.getElementById('feuille-surface-'+id); if(!wrap) return;
   const M=_feuilleModele[id]||(_feuilleModele[id]=_feModeleVide());
-  wrap.innerHTML =
-    `<textarea id="feuille-ta-${id}" placeholder="Écrire le séquencier ici…" oninput="feuilleBrouillon('${id}')" onblur="feuilleTexteEdit('${id}')" style="width:100%;min-height:120px;resize:vertical;margin-bottom:8px">${escapeHtml(M.texte)}</textarea>`
-    + `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px">`
-      + FEUILLE_PALETTE.map(t=>`<button type="button" onclick="feuillePoser('${id}','${t}')" title="Poser sur les mots sélectionnés" style="font-size:11px;padding:3px 8px;border:1px solid ${_feCol[t]||'var(--border)'};background:var(--bg3);color:var(--text2);border-radius:5px;cursor:pointer">+ ${t}</button>`).join('')
-    + `</div>`
-    + `<div id="feuille-mots-${id}" style="font-size:13px;line-height:2;padding:8px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;min-height:36px;margin-bottom:8px"></div>`
-    + `<div id="feuille-els-${id}" style="margin-bottom:8px"></div>`
-    + `<div class="field"><div class="field-label" style="margin-bottom:4px;font-size:11px">Musique (lien, optionnel) — globale sur tout le film</div>`
-      + `<input type="url" id="feuille-mus-${id}" value="${escapeHtml(M.musique)}" placeholder="https://…" oninput="feuilleBrouillon('${id}')" onblur="feuilleMusique('${id}',this.value)" style="width:100%"></div>`;
-  _feRenderMots(id); _feRenderEls(id);
+  const verrou=_feVerrou(id), et=feEtatFeuille(M.journal, M.decisions, M.enRelecture);
+  const barre = `<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">
+    <span style="display:inline-flex;align-items:center;gap:5px;font-size:11px"><span style="width:8px;height:8px;border-radius:50%;background:${et.couleur}"></span>${escapeHtml(et.libelle)}</span>
+    <button type="button" onclick="feuilleRelecture('${id}',${verrou?'false':'true'})" style="font-size:11px;padding:3px 10px;border:1px solid var(--border);background:var(--bg3);color:var(--text2);border-radius:5px;cursor:pointer">${verrou?'Fermer la relecture':'Ouvrir la relecture'}</button>
+  </div>`;
+  // zone de prose : LECTURE SEULE pendant la relecture (verrou navigateur, cf. _feVerrou). Aucune écriture d'élément non plus.
+  const ta = `<textarea id="feuille-ta-${id}" placeholder="Écrire le séquencier ici…" ${verrou?'readonly':`oninput="feuilleBrouillon('${id}')" onblur="feuilleTexteEdit('${id}')"`} style="width:100%;min-height:120px;resize:vertical;margin-bottom:8px;${verrou?'opacity:0.85;background:var(--bg3)':''}">${escapeHtml(M.texte)}</textarea>`;
+  if(verrou){
+    wrap.innerHTML = barre
+      + `<div style="font-size:11px;color:var(--amber);margin-bottom:6px">🔒 Relecture ouverte — texte verrouillé. Sélectionne un passage, puis annote.</div>`
+      + ta
+      + `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px">`
+        + `<button type="button" onclick="feuilleSuggerer('${id}','barrer')" style="font-size:11px;padding:3px 8px;border:1px solid var(--alerte);background:var(--bg3);color:var(--text2);border-radius:5px;cursor:pointer">Barrer</button>`
+        + `<button type="button" onclick="feuilleSuggerer('${id}','ajouter')" style="font-size:11px;padding:3px 8px;border:1px solid var(--border);background:var(--bg3);color:var(--text2);border-radius:5px;cursor:pointer">Ajouter</button>`
+        + `<button type="button" onclick="feuilleSuggerer('${id}','commenter')" style="font-size:11px;padding:3px 8px;border:1px solid var(--border);background:var(--bg3);color:var(--text2);border-radius:5px;cursor:pointer">Commenter</button>`
+        + `<button type="button" onclick="feuilleSuggerer('${id}','valide')" style="font-size:11px;padding:3px 10px;border:1px solid var(--green);background:var(--bg3);color:var(--green);border-radius:5px;cursor:pointer">✓ Je valide</button>`
+      + `</div>`
+      + `<div id="feuille-journal-${id}"></div>`;
+    _feRenderJournal(id);
+  } else {
+    wrap.innerHTML = barre + ta
+      + `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px">`
+        + FEUILLE_PALETTE.map(t=>`<button type="button" onclick="feuillePoser('${id}','${t}')" title="Poser sur les mots sélectionnés" style="font-size:11px;padding:3px 8px;border:1px solid ${_feCol[t]||'var(--border)'};background:var(--bg3);color:var(--text2);border-radius:5px;cursor:pointer">+ ${t}</button>`).join('')
+      + `</div>`
+      + `<div id="feuille-mots-${id}" style="font-size:13px;line-height:2;padding:8px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;min-height:36px;margin-bottom:8px"></div>`
+      + `<div id="feuille-els-${id}" style="margin-bottom:8px"></div>`
+      + `<div class="field"><div class="field-label" style="margin-bottom:4px;font-size:11px">Musique (lien, optionnel) — globale sur tout le film</div>`
+        + `<input type="url" id="feuille-mus-${id}" value="${escapeHtml(M.musique)}" placeholder="https://…" oninput="feuilleBrouillon('${id}')" onblur="feuilleMusique('${id}',this.value)" style="width:100%"></div>`
+      + `<div id="feuille-journal-${id}" style="margin-top:8px"></div>`;
+    _feRenderMots(id); _feRenderEls(id); _feRenderJournal(id);
+  }
+}
+// Journal de relecture : lecture seule pendant la relecture ; hors relecture, Accepter/Annuler par suggestion.
+function _feRenderJournal(id){
+  const el=document.getElementById('feuille-journal-'+id); if(!el) return;
+  const M=_feuilleModele[id]||_feModeleVide(), J=M.journal||[], dec=M.decisions||{}, verrou=_feVerrou(id);
+  if(!J.length){ el.innerHTML='<div style="font-size:11px;color:var(--text3)">Aucune suggestion pour l’instant.</div>'; return; }
+  const ligne = e=>{
+    const qui=escapeHtml(e.prenom||'?'), quand=e.heure?escapeHtml(new Date(e.heure).toLocaleString('fr-FR')):'';
+    const corps = e.type==='valide' ? '<strong style="color:var(--green)">✓ a validé</strong>'
+      : e.type==='commenter' ? ('💬 « '+escapeHtml(e.vise||'')+' » — '+escapeHtml(e.texte||''))
+      : e.type==='ajouter' ? ('➕ après « '+escapeHtml(e.vise||'(début)')+' » : '+escapeHtml(e.texte||''))
+      : e.type==='barrer' ? ('✂ barrer « '+escapeHtml(e.vise||'')+' »') : escapeHtml(e.type);
+    const D=dec[e.id];
+    const etatTxt = D ? (D.etat==='acceptee'?' · <span style="color:var(--green)">accepté</span>':D.etat==='annulee'?' · <span style="color:var(--text3)">annulé</span>':D.etat==='lue'?' · <span style="color:var(--text3)">lu</span>':D.etat==='ne_s_applique_plus'?' · <span style="color:var(--amber)">ne s’applique plus</span>':'') : '';
+    const actions = (!verrou && FE_SUGG.has(e.type)) ? `<div style="margin-top:3px;display:flex;gap:6px">
+        <button type="button" onclick="feuilleAccepter('${id}','${e.id}')" style="font-size:10px;padding:2px 8px;border:1px solid var(--green);background:none;color:var(--green);border-radius:4px;cursor:pointer">Accepter</button>
+        <button type="button" onclick="feuilleRefuser('${id}','${e.id}')" style="font-size:10px;padding:2px 8px;border:1px solid var(--border);background:none;color:var(--text2);border-radius:4px;cursor:pointer">Annuler</button>
+      </div>` : '';
+    return `<div style="border-top:1px solid var(--border);padding:5px 0;font-size:11px"><div><span style="color:var(--text3)">${qui} · ${quand}</span>${etatTxt}</div><div>${corps}</div>${actions}</div>`;
+  };
+  el.innerHTML = `<div style="font-size:11px;font-weight:600;color:var(--text2);margin-bottom:2px">Journal de relecture (${J.length})</div>` + J.map(ligne).join('');
 }
 function _feRenderMots(id){
   const el=document.getElementById('feuille-mots-'+id); if(!el) return;
@@ -7418,6 +7525,43 @@ function feReancrer(news, ancien) {
   (news.elements || []).forEach(E => { E.debut = f(E.debut); E.fin = f(E.fin); if (E.fin != null && E.debut != null && E.fin < E.debut) E.fin = E.debut; });
   return news;
 }
+
+// ─── Lot 2 — RELECTURE : fonctions portées de relecture.mjs (localiser/versionApres/appliquer/annuler/statut/etat) ───
+// Suggestions ancrées en CARACTÈRES + contexte (localiser), distinct de l'ancrage des éléments en MOTS (feReancrer) :
+// les deux coexistent parce que le texte est VERROUILLÉ pendant la relecture (cf. _feVerrou, verrou navigateur).
+// Règle conservée : introuvable → ne s'applique plus (jamais appliquée au hasard).
+const FE_SUGG = new Set(['barrer', 'ajouter', 'commenter']);
+const _feNet = s => s.replace(/[ \t]{2,}/g, ' ').replace(/ ([,.;:!?…»)])/g, '$1').replace(/^ +| +$/g, '');
+function feLocaliser(E, t) {
+  const v = E.vise || '', av = E.avant || '', ap = E.apres || '';
+  if (t.slice(E.a, E.b) === v && t.slice(Math.max(0, E.a - av.length), E.a) === av) return { a: E.a, b: E.b };
+  const cle = av + v + ap, i = cle ? t.indexOf(cle) : -1; if (i >= 0 && t.indexOf(cle, i + 1) < 0) return { a: i + av.length, b: i + av.length + v.length };
+  const c2 = av.slice(-8) + v + ap.slice(0, 8), i2 = v && c2 ? t.indexOf(c2) : -1; if (i2 >= 0 && t.indexOf(c2, i2 + 1) < 0) return { a: i2 + av.slice(-8).length, b: i2 + av.slice(-8).length + v.length };
+  if (v.length >= 4) { const j = t.indexOf(v); if (j >= 0 && t.indexOf(v, j + 1) < 0) return { a: j, b: j + v.length }; }
+  return null;
+}
+function feVersionApres(E, t) {
+  if (E.type === 'ajouter' && !E.vise) { const x = String(E.texte || '').trim(); return x && !String(t || '').trim() ? x : null; }
+  const r = feLocaliser(E, t); if (!r) return null;
+  if (E.type === 'barrer') return _feNet(t.slice(0, r.a) + ' ' + t.slice(r.b));
+  if (E.type === 'ajouter') { const x = String(E.texte || '').trim(); if (!x) return null; const dp = /^[,.;:!?…]/.test(x) ? '' : ' '; return _feNet(t.slice(0, r.b) + dp + x + (/^\s|^$/.test(t.slice(r.b)) ? '' : ' ') + t.slice(r.b)); }
+  return t;
+}
+// applique au modèle (news unique) et réancre les éléments en mots. → { etat, avant?, apres? }
+function feAppliquer(M, E) { const t = M.texte || '', n = feVersionApres(E, t); if (n == null) return { etat: 'ne_s_applique_plus' };
+  if (E.type === 'commenter') return { etat: 'lue' };
+  const anc = M.texte; M.texte = n; feReancrer(M, anc); return { etat: 'acceptee', avant: t, apres: n }; }
+function feAnnuler(M, E, D) { if (!D || D.etat !== 'acceptee') return false; if ((M.texte || '') !== D.apres) return false;
+  const anc = M.texte; M.texte = D.avant; feReancrer(M, anc); return true; }
+function feEnAttente(J, dec) { return (J || []).filter(e => FE_SUGG.has(e.type) && (!(dec || {})[e.id] || dec[e.id].etat === 'annulee')); }
+function feStatut(J) { const L = J || []; return L.some(e => e.type === 'valide') ? 'validé' : L.some(e => FE_SUGG.has(e.type)) ? 'corrigé' : L.some(e => e.type === 'ouvert') ? 'ouvert' : 'envoyé'; }
+// pastille d'état (table portée d'etatFeuille, simplifiée au modèle HAVANA) : rouge à traiter / vert validé-chef / bleu en cours / gris
+function feEtatFeuille(J, dec, enRel) { const att = feEnAttente(J, dec), vals = (J || []).filter(e => e.type === 'valide');
+  const valides = [...new Set(vals.map(e => e.prenom).filter(Boolean))];
+  if (att.length && enRel) return { couleur: '#e63946', libelle: att.length + ' à traiter', valides };
+  if (vals.length && !att.length) return { couleur: '#1D9E75', libelle: 'validé par ' + valides.join(', '), valides };
+  if (enRel) return { couleur: '#378ADD', libelle: 'en relecture', valides };
+  return { couleur: '#8A8A98', libelle: feStatut(J), valides }; }
 
 // ─── TRANSITIONS AUTOMATIQUES DE STATUT ───
 const STATUT_ORDER=['Brief / Idée','Séquencier en cours','Séquencier validé','En tournage','Post-prod','Montage','Retours','Validation chef','PAD'];

@@ -29,7 +29,8 @@ stub('_blobs.js', { getFeuilleStore: () => ({
   setJSON: async (k, val) => { mem.set(k, JSON.stringify(val)); },
   set: async (k, val) => { mem.set(k, String(val)); },
   delete: async (k) => { mem.delete(k); },
-  list: async () => { throw new Error('list() interdit sur le chemin chaud'); },
+  // list fonctionnel pour le JOURNAL (lot 2) ; les assertions de mesure gardent list===0 sur le chemin doc.
+  list: async (opt) => { const prefix = (opt && opt.prefix) || ''; const blobs = []; for (const k of mem.keys()) { if (typeof k === 'string' && k.startsWith(prefix)) blobs.push({ key: k }); } return { blobs }; },
 }) });
 // verifyUser : code 'OK' → membre Complet ; code 'EXT' → membre Externe ; sinon refus
 stub('_auth.js', { verifyUser: async ({ id, code }) => {
@@ -45,11 +46,11 @@ const { handler } = require(path.join(__dirname, '..', 'netlify', 'functions', '
 let fails = 0;
 const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗ ') + n + (c ? '' : '\x1b[0m')); if (!c) fails++; };
 const ID = 'deadbeefdeadbeefdeadbeefdeadbeef';
-async function call(method, { id = ID, rm, review, body } = {}) {
+async function call(method, { id = ID, rm, review, body, q } = {}) {
   const headers = {};
   if (rm) { headers['x-rm-id'] = rm.id; headers['x-rm-code'] = rm.code; }
   if (review) headers['x-review-token'] = review;
-  const ev = { httpMethod: method, headers, queryStringParameters: { id }, body: body == null ? '' : (typeof body === 'string' ? body : JSON.stringify(body)) };
+  const ev = { httpMethod: method, headers, queryStringParameters: { id, ...(q || {}) }, body: body == null ? '' : (typeof body === 'string' ? body : JSON.stringify(body)) };
   const r = await handler(ev);
   let j = {}; try { j = JSON.parse(r.body || '{}'); } catch {}
   return { status: r.statusCode, j };
@@ -115,6 +116,31 @@ async function call(method, { id = ID, rm, review, body } = {}) {
   // Régression : rétablir « .get(...).catch(()=>null) » dans feuille.js → 200 ok:true feuille:null → #10 rouge.
   const sain = await call('GET', { rm: { id: 'm1', code: 'OK' } });
   ok('#10 lecture saine après panne → le séquencier réel est toujours là', sain.status === 200 && sain.j.ok === true && sain.j.feuille && sain.j.feuille.news[0].texte === 'SEQUENCIER REEL');
+
+  console.log('\n\x1b[1mRELECTURE (lot 2 : journal ajout-seul, auteur serveur, mesure, cloisonnement)\x1b[0m');
+  const JQ = { action: 'journal' }, RQ = { action: 'relecture' };
+  // R1 : auteur ESTAMPILLÉ SERVEUR — le corps tente prenom:'PIRATE', l'entrée doit porter le compte authentifié.
+  const a1 = await call('POST', { rm: { id: 'm1', code: 'OK' }, q: JQ, body: { type: 'barrer', a: 0, b: 3, vise: 'abc', prenom: 'PIRATE' } });
+  ok('⛔ #11 journal : auteur estampillé SERVEUR, jamais le corps [' + (a1.j.entree && a1.j.entree.prenom) + ']', a1.status === 200 && a1.j.entree && a1.j.entree.prenom === 'Membre');
+  ok('⛔ #11 append = 1 set, 0 get/list/delete [' + JSON.stringify(a1.j._ops) + ']', a1.j._ops.set === 1 && a1.j._ops.get === 0 && a1.j._ops.list === 0 && a1.j._ops.delete === 0);
+  // R2 : AJOUT SEUL — une 2e entrée n'écrase pas la 1re
+  await call('POST', { rm: { id: 'm1', code: 'OK' }, q: JQ, body: { type: 'commenter', a: 0, b: 3, vise: 'abc', texte: 'revois ça' } });
+  const jr = await call('GET', { rm: { id: 'm1', code: 'OK' }, q: { journal: '1' } });
+  ok('⛔ #12 journal en ajout seul : 2 entrées présentes [' + (jr.j.journal || []).length + ']', jr.status === 200 && (jr.j.journal || []).length === 2);
+  ok('#12 lecture journal utilise list (1), pas le chemin doc [' + JSON.stringify(jr.j._ops) + ']', jr.j._ops.list === 1);
+  // R3 : type inconnu → 400 ; ajouter sans texte → 400
+  const bad1 = await call('POST', { rm: { id: 'm1', code: 'OK' }, q: JQ, body: { type: 'inconnu' } });
+  const bad2 = await call('POST', { rm: { id: 'm1', code: 'OK' }, q: JQ, body: { type: 'ajouter', a: 0, b: 0, vise: 'x' } });
+  ok('#13 type inconnu → 400 ; ajouter sans texte → 400 [' + bad1.status + '/' + bad2.status + ']', bad1.status === 400 && bad2.status === 400);
+  // R4 : enRelecture dérivé des marqueurs ouvert/ferme
+  await call('POST', { rm: { id: 'm1', code: 'OK' }, q: RQ, body: { ouvrir: true } });
+  const o1 = await call('GET', { rm: { id: 'm1', code: 'OK' }, q: { journal: '1' } });
+  await call('POST', { rm: { id: 'm1', code: 'OK' }, q: RQ, body: { ouvrir: false } });
+  const o2 = await call('GET', { rm: { id: 'm1', code: 'OK' }, q: { journal: '1' } });
+  ok('⛔ #14 relecture : ouvrir → enRelecture true, fermer → false [' + o1.j.enRelecture + '/' + o2.j.enRelecture + ']', o1.j.enRelecture === true && o2.j.enRelecture === false);
+  // R5 : cloisonnement sur les routes journal — un Externe ne peut pas annoter
+  const ext = await call('POST', { rm: { id: 'm1', code: 'EXT' }, q: JQ, body: { type: 'valide' } });
+  ok('⛔ #15 POST journal d\'un Externe → 403 [' + ext.status + ']', ext.status === 403);
 
   console.log('\n' + (fails ? '\x1b[31m' + fails + ' FAIL' : '\x1b[32mTOUT VERT') + '\x1b[0m');
   process.exit(fails ? 1 : 0);
