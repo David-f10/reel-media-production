@@ -42,33 +42,28 @@ const ID = 'dddddddddddddddddddddddddddddddd';
       const stt = document.createElement('div'); stt.id = 'feuille-stat-' + ID; document.body.appendChild(stt);
       _feuilleEtat[ID] = { charge: true };
 
-      // ── #1 : sauts de ligne préservés + tokenisation inchangée ──
+      // ── #1 : sauts de ligne préservés dans le CALQUE (lot 8a : #feuille-bg) + tokenisation en mots ──
       const TXT = 'Marie Durand\nPaul Martin\nSophie Leroy';
       _feuilleModele[ID] = { texte: TXT, elements: [], musique: '', decisions: {}, journal: [], enRelecture: false };
       renderFeuilleSurface(ID);
-      const prose = document.getElementById('feuille-mots-' + ID);
-      out.proseTxt = prose.textContent;                    // doit ÉGALER le texte source (sauts compris)
+      const bg = document.getElementById('feuille-bg-' + ID);
+      out.proseTxt = bg.textContent;                       // le calque doit ÉGALER le texte source (sauts compris)
       out.sourceTxt = TXT;
-      const w0 = prose.querySelector('.w[data-i="0"]');
-      out.c0ok = w0 && w0.getAttribute('data-c0') === '0'; // position du 1er mot inchangée
+      out.motsSpans = bg.querySelectorAll('.w').length === 6;   // 6 mots tokenisés
 
       // ── #3 : plus de « conseil ≤ 5 », la durée est là ──
       out.sansConseil = !/conseil ≤ 5/.test(sf.innerHTML);
       out.dureePresente = /~/.test(sf.querySelector('.ff-infobar').textContent);
 
-      // ── #8 : le GLISSEMENT pose un élément en écriture ──
-      // on sélectionne les mots d'indice 1 et 2 (« Paul Martin ») par un Range natif
-      const wA = prose.querySelector('.w[data-i="1"]'), wB = prose.querySelector('.w[data-i="2"]');
-      const range = document.createRange(); range.setStart(wA.firstChild, 0); range.setEnd(wB.firstChild, wB.firstChild.length);
-      const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+      // ── #8 : poser sur la SÉLECTION du texte (lot 8a : selectionStart/End de la textarea) ──
+      // « Durand\nPaul » = caractères 6..17 → mots d'indice 1 et 2.
+      const ta = document.getElementById('feuille-ta-' + ID); ta.focus(); ta.setSelectionRange(6, 17);
       const nAvant = _feuilleModele[ID].elements.length;
       feuillePoser(ID, 'Fiche');
       const els = _feuilleModele[ID].elements;
-      out.poseParGlissement = els.length === nAvant + 1 && els[0].debut === 1 && els[0].fin === 2;
+      out.poseParSelection = els.length === nAvant + 1 && els[0].debut === 1 && els[0].fin === 2;
 
-      // ── #2 : la zone de saisie s'ajuste (hauteur posée) ──
-      feuilleModifierTexte(ID);
-      const ta = document.getElementById('feuille-ta-' + ID);
+      // ── #2 : la textarea pilote la hauteur (auto-ajustée) ──
       out.autosize = !!(ta && ta.style.height && parseInt(ta.style.height, 10) > 0);
       // ── #7 : focus non rouge dans .ff-win ──
       const win = document.createElement('div'); win.className = 'ff-win'; const inp = document.createElement('input'); inp.type = 'url';
@@ -77,11 +72,11 @@ const ID = 'dddddddddddddddddddddddddddddddd';
       return out;
     }, ID);
 
-    ok('⛔ #1 l\'aperçu préserve les sauts de ligne (textContent = source) [' + JSON.stringify(r.proseTxt) + ']', r.proseTxt === r.sourceTxt && r.sourceTxt.indexOf('\n') >= 0);
-    ok('#1 la tokenisation ne bouge pas (1er mot à data-c0=0)', r.c0ok === true);
+    ok('⛔ #1 le calque préserve les sauts de ligne (textContent = source) [' + JSON.stringify(r.proseTxt) + ']', r.proseTxt === r.sourceTxt && r.sourceTxt.indexOf('\n') >= 0);
+    ok('#1 tokenisation en mots (6 spans .w)', r.motsSpans === true);
     ok('#3 « conseil ≤ 5 » retiré, durée présente dans la barre', r.sansConseil === true && r.dureePresente === true);
     ok('⛔ #4 _feDuree lisible [412→' + r.d412 + ' · 150→' + r.d150 + ' · 75→' + r.d75 + '] (débit ' + r.wpm + ')', r.d412 === '~2 min 45' && r.d150 === '~1 min' && r.d75 === '~30 s' && r.wpm === 150);
-    ok('⛔ #8 en écriture, le GLISSEMENT pose un élément (debut=1, fin=2)', r.poseParGlissement === true);
+    ok('⛔ #8 poser sur la sélection du texte → élément (debut=1, fin=2)', r.poseParSelection === true);
     ok('#2 la zone de saisie s\'ajuste à son contenu (hauteur posée)', r.autosize === true);
     ok('#7 au focus, le bord n\'est PAS rouge dans .ff-win', r.focusNonRouge === true);
     console.log('\n' + (fails ? '\x1b[31m' + fails + ' FAIL' : '\x1b[32mTOUT VERT') + '\x1b[0m');

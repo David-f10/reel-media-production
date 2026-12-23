@@ -38,7 +38,7 @@ const ID = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
       await new Promise(r => setTimeout(r, 120));   // feuilleCharger est async
       const win = document.getElementById('feuille-fenetre');
       const carte = win && win.querySelector('.ff-card[data-h="e1"]');
-      const auTexte = win && win.querySelector('.ff-prose [data-h~="e1"]');
+      const auTexte = win && win.querySelector('.ff-bg [data-h~="e1"]');
       // survol croisé : survoler la carte → tout ce qui partage data-h=e1 s'allume
       let hotCarte = false, hotTexte = false;
       if (carte) { carte.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));

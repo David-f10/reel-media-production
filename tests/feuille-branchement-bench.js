@@ -44,12 +44,9 @@ const ID = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
       // A : « Je valide »
       await feuilleSuggerer(ID, 'valide'); await settle();
       const patchValidA = bodies.filter(b => b.includes('Validation RM')).length;
-      // B : correction « barrer » sur « chat » — sélection par GLISSEMENT sur l'aperçu (plus de textarea en relecture).
-      // On place la sélection native sur le .w du mot « chat » (data-c0="3"), feuilleSuggerer lit _feSelMots.
-      const prose = document.getElementById('feuille-mots-' + ID);
-      const wChat = prose.querySelector('.w[data-c0="3"]');
-      const range = document.createRange(); range.selectNodeContents(wChat);
-      const selApi = window.getSelection(); selApi.removeAllRanges(); selApi.addRange(range);
+      // B : correction « barrer » sur « chat » — lot 8a : sélection dans la textarea (readonly en relecture) ;
+      // feuilleSuggerer lit selectionStart/End. « chat » = caractères 3..7 de « le chat noir dort ».
+      const ta = document.getElementById('feuille-ta-' + ID); ta.focus(); ta.setSelectionRange(3, 7);
       bodies.length = 0;
       await feuilleSuggerer(ID, 'barrer'); await settle();
       const notifCorrection = bodies.some(b => b.includes('correction sur le séquencier'));

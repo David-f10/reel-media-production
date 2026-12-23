@@ -38,28 +38,25 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
       _feuilleEtat['V'] = { charge: true };
       _feuilleModele['V'] = { texte: 'le chat noir dort', elements: [], musique: '', decisions: {}, journal: [], enRelecture: true };
       renderFeuilleSurface('V');
-      // RELECTURE : le texte n'est pas librement modifiable → AUCUNE zone de saisie éditable dans la surface
-      // (verrou navigateur). L'aperçu annoté est présent (le chef y GLISSE pour sélectionner).
+      // lot 8a : UNE seule surface dans les deux états. RELECTURE : la textarea (.ff-ed) existe mais est READONLY
+      // (texte non librement modifiable) ; le calque (.ff-bg) est présent. Le chef sélectionne dans le texte même.
+      const taV = () => sf.querySelector('.ff-ed');
       const o = {
-        pasDeSaisieOuvert: !sf.querySelector('.ff-ta'),
-        proseOuvert: !!sf.querySelector('.ff-prose'),
+        saisieVerrou: !!taV() && taV().readOnly === true,
+        calqueOuvert: !!sf.querySelector('.ff-bg'),
         paletteGelee: !/\+ Fiche/.test(sf.innerHTML),
         annotationPresente: /Barrer/.test(sf.innerHTML) && /Je valide/.test(sf.innerHTML),
       };
-      // ÉCRITURE : un seul texte (aperçu) + « Modifier le texte » ; pas de saisie par défaut ; l'édition donne une zone ÉDITABLE.
+      // ÉCRITURE : la MÊME surface, textarea ÉDITABLE (non readonly) + palette présente.
       _feuilleModele['V'].enRelecture = false;
       renderFeuilleSurface('V');
-      o.modifPresent = /Modifier le texte/.test(sf.innerHTML);
+      o.editableEcriture = !!taV() && taV().readOnly === false;
       o.paletteRevient = /\+ Fiche/.test(sf.innerHTML);
-      o.pasDeSaisieDefaut = !sf.querySelector('.ff-ta');
-      feuilleModifierTexte('V');
-      const taEdit = document.getElementById('feuille-ta-V');
-      o.editableApresModif = !!(taEdit && !taEdit.readOnly);
       return o;
     });
-    ok('⛔ #1 relecture ouverte → AUCUNE zone de saisie éditable (texte verrouillé) + aperçu présent [saisie=' + (!r.pasDeSaisieOuvert) + ']', r.pasDeSaisieOuvert === true && r.proseOuvert === true);
+    ok('⛔ #1 relecture ouverte → textarea READONLY (texte verrouillé) + calque présent [verrou=' + r.saisieVerrou + ']', r.saisieVerrou === true && r.calqueOuvert === true);
     ok('#2 relecture ouverte → palette d\'écriture gelée + annotation chef présente', r.paletteGelee && r.annotationPresente);
-    ok('⛔ #3 écriture → « Modifier le texte » + palette, pas de saisie par défaut, et l\'édition donne une zone ÉDITABLE [editable=' + r.editableApresModif + ']', r.modifPresent && r.paletteRevient && r.pasDeSaisieDefaut && r.editableApresModif);
+    ok('⛔ #3 écriture → MÊME surface, textarea ÉDITABLE + palette [editable=' + r.editableEcriture + ']', r.editableEcriture === true && r.paletteRevient === true);
 
     // #4 : ACCEPTER PENDANT LA RELECTURE — le verrou gèle l'édition libre mais PAS l'acceptation.
     // Accepter « barrer chat » doit changer le texte ('le chat noir dort' → 'le noir dort') ET réancrer
@@ -73,11 +70,12 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
       renderFeuilleSurface('W');
       feuilleAccepter('W', 'j1');
       const M = _feuilleModele['W'];
-      return { texte: M.texte, debut: M.elements[0].debut, etat: (M.decisions['j1'] || {}).etat, pasDeSaisie: !sf.querySelector('.ff-ta') };
+      const ta = sf.querySelector('.ff-ed');
+      return { texte: M.texte, debut: M.elements[0].debut, etat: (M.decisions['j1'] || {}).etat, readonly: !!ta && ta.readOnly === true };
     });
     ok('⛔ #4 accepter PENDANT la relecture → le texte change [' + w.texte + ']', w.texte === 'le noir dort' && w.etat === 'acceptee');
     ok('⛔ #4 les ancres suivent (élément « noir » : mot 2 → mot 1) [' + w.debut + ']', w.debut === 1);
-    ok('#4 la prose reste verrouillée (aucune zone de saisie éditable) pendant l\'acceptation', w.pasDeSaisie === true);
+    ok('#4 la textarea reste READONLY pendant l\'acceptation', w.readonly === true);
 
     console.log('\n' + (fails ? '\x1b[31m' + fails + ' FAIL' : '\x1b[32mTOUT VERT') + '\x1b[0m');
   } catch (e) { console.error('ERREUR BANC :', e && e.stack || e); fails++; }
