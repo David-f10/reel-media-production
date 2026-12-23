@@ -988,6 +988,7 @@ function parsePage(p){
     monteur3:pr['Monteur V3']?.select?.name||'',
     nomFichier:pr['Nom fichier officiel']?.rich_text?.[0]?.plain_text||'',
     seqValide:pr['Séquencier validé']?.checkbox||false,
+    seqRelecture:pr['Séquencier en relecture']?.checkbox||false,   // lot 6 : feuille en relecture par les chefs (6d la coche/décoche)
     versionValidee:pr['Version validee']?.select?.name||'',
     sousFormat:pr['Sous-format']?.select?.name||'',
     lienSeq:pr['Lien sequencier']?.url||'',
@@ -1409,7 +1410,10 @@ function openDetail(id, forcePadOpen=false){
   // Pill séquencier selon le format
   const seqPill = s.format==='Brand'
     ? (s.validationClient?'p-green Validé client':(s.validationBrand?'p-blue Brand validé':(s.validationRM?'p-amber Édito validé':'p-gray En attente')))
-    : (s.seqValide?'p-green Validé':'p-amber En attente');
+    : (s.seqValide ? 'p-green Validé'
+       : s.seqRelecture ? 'p-red En relecture'
+       : s.statut==='Séquencier en cours' ? 'p-purple En cours'
+       : 'p-gray En attente');   // lot 6 pt 6b : validé > relecture > en cours > attente (var(--*-dim) via p-*)
 
   html+=step('Séquencier', seqPill,
     `<div class="field" style="margin-bottom:12px">
@@ -1423,7 +1427,7 @@ function openDetail(id, forcePadOpen=false){
     </div>
     <div class="field" id="feuille-wrap-${id}" style="margin-bottom:12px">
       <div class="field-label" style="margin-bottom:6px">Séquencier dans HAVANA</div>
-      <button type="button" class="nav-btn" onclick="ouvrirFenetreFeuille('${id}')" style="width:100%;font-size:13px;padding:9px 12px">✍ Écrire le séquencier</button>
+      <div id="feuille-fiche-${id}"><button type="button" class="nav-btn" onclick="ouvrirFenetreFeuille('${id}')" style="width:100%;font-size:13px;padding:9px 12px">✍ Écrire le séquencier</button></div>
     </div>
     ${s.format==='Brand' ? `
       <div class="brand-seq-actions" style="display:flex;gap:8px;margin-bottom:4px;flex-wrap:wrap">
@@ -1758,7 +1762,10 @@ function openDetail(id, forcePadOpen=false){
   [s.lien1,s.lien2,s.lien3,s.livrable1,s.livrable2,s.livrable3]
     .filter(l=>l&&l.includes('drive.google.com'))
     .forEach(prefetchDriveFolder);
-  if(s.releveMusique) setTimeout(()=>loadMusiques(id), 100);
+  // lot 6 pt 5 : loadMusiques est DÉJÀ appelé plus haut (sans condition ; sans élément il sort tout de suite).
+  // L'appel conditionnel en doublon est retiré — une seule requête Notion par ouverture de fiche.
+  // lot 6 pt 6 : la fiche lit l'état du séquencier (GET simple de la feuille, 1 get, JAMAIS ?journal=1).
+  setTimeout(()=>feuilleFicheEtat(id), 100);
   // Charger les retours et commentaires
   loadRetours(id);
   loadComments(id);
@@ -7384,7 +7391,11 @@ async function feuilleRelecture(id, ouvrir){
     const r=await fetch('/.netlify/functions/feuille?id='+encodeURIComponent(id)+'&action=relecture',
       {method:'POST', headers:_hdrsMembre(), body:JSON.stringify({ouvrir:!!ouvrir})});
     const d=await r.json().catch(()=>({}));
-    if(r.ok && d.ok){ await feuilleChargerJournal(id); renderFeuilleSurface(id); }
+    if(r.ok && d.ok){ await feuilleChargerJournal(id); renderFeuilleSurface(id);
+      // lot 6 pt 6d : la fiche doit montrer « En relecture » sans lire le journal → on persiste au niveau du sujet.
+      _feSetRelecture(id, !!ouvrir);
+      if(ouvrir){ try{ autoStatut(id,'Ouverture relecture', true); }catch(e){} }   // avance le statut comme l'écriture (sans notif)
+    }
     else _feuilleStat(id,'action relecture impossible');
   }catch(e){ _feuilleStat(id,'action relecture impossible'); }
 }
@@ -7451,6 +7462,43 @@ function feuilleRefuser(id, entryId){
 // verrou, suggestions, accepter/refuser, « Je valide »→toggleValidationSeq, cloisonnement) : on DÉPLACE et on HABILLE.
 // La zone de texte reste un <textarea> (écriture + sélection de caractères du chef) ; le ruban de mots est l'aperçu
 // annoté (étiquettes, marques de suggestion, survol croisé). Aucun setInterval neuf.
+// lot 6 pt 6 : la FICHE montre l'état du séquencier. GET SIMPLE de la feuille (1 get, JAMAIS ?journal=1).
+// Vide → on garde le bouton (déjà dans le DOM, donc inertie si la lecture échoue). Sinon → carte d'état.
+// Les états « validé »/« en relecture » viennent des données Notion déjà chargées (seqValide/seqRelecture) ; le
+// texte et le nombre d'éléments viennent du GET. PAS de compteur de corrections (demanderait ?journal=1).
+async function feuilleFicheEtat(id){
+  const wrap=document.getElementById('feuille-fiche-'+id); if(!wrap) return;
+  const s=sujets.find(x=>x.id===id);
+  let texte='', nEl=0;
+  try{
+    const r=await fetch('/.netlify/functions/feuille?id='+encodeURIComponent(id), {headers:_hdrsMembre()});
+    const d=await r.json().catch(()=>({}));
+    if(r.ok && d.ok && d.feuille){ const n=(d.feuille.news&&d.feuille.news[0])||{}; texte=n.texte||''; nEl=(n.elements||[]).length; }
+  }catch(e){ return; }   // lecture impossible → on laisse le bouton par défaut (inertie)
+  const aTexte=!!(texte&&texte.trim());
+  if(!aTexte && !(s&&(s.seqValide||s.seqRelecture))) return;   // feuille vide → bouton inchangé
+  let col, titre;
+  if(s&&s.seqValide){ col='var(--green)'; titre='Séquencier validé'; }
+  else if(s&&s.seqRelecture){ col='var(--alerte)'; titre='En relecture par les chefs'; }
+  else { col='var(--purple)'; titre='Séquencier écrit dans HAVANA'; }
+  const nMots=_feNbMots(texte);
+  wrap.innerHTML=`<div style="border-left:3px solid ${col};background:var(--bg3);border-radius:var(--r);padding:10px 12px;display:flex;align-items:center;gap:10px">
+    <span style="width:9px;height:9px;border-radius:50%;background:${col};flex:none"></span>
+    <div style="flex:1;min-width:0">
+      <div style="font-size:13px;font-weight:600;color:var(--text)">${escapeHtml(titre)}</div>
+      <div style="font-size:11px;color:var(--text2);font-family:var(--mono)">${nMots} mot${nMots>1?'s':''} · ${_feDuree(texte)} · ${nEl} élément${nEl>1?'s':''}</div>
+    </div>
+    <button type="button" class="nav-btn" onclick="ouvrirFenetreFeuille('${id}')" style="font-size:12px;padding:6px 12px;flex:none">Ouvrir</button>
+  </div>`;
+}
+// lot 6 pt 6d : coche/décoche la case Notion « Séquencier en relecture » (best-effort tant que David crée le champ).
+async function _feSetRelecture(id, ouvrir){
+  const s=sujets.find(x=>x.id===id); if(!s) return;
+  if(s.seqRelecture===!!ouvrir) return;                 // déjà dans l'état voulu → aucune écriture
+  s.seqRelecture=!!ouvrir;
+  try{ await api('/pages/'+id,'PATCH',{properties:{'Séquencier en relecture':{checkbox:!!ouvrir}}}); }catch(e){}
+  try{ renderCards(); }catch(e){}
+}
 function ouvrirFenetreFeuille(id){
   if(document.getElementById('feuille-fenetre')) return;
   const s=sujets.find(x=>x.id===id);
@@ -7688,7 +7736,11 @@ async function feuilleSauver(id){
     const r=await fetch('/.netlify/functions/feuille?id='+encodeURIComponent(id),
       {method:'PUT', headers:_hdrsMembre(), body:JSON.stringify({feuille:_feEnveloppe(id)})});
     const d=await r.json().catch(()=>({}));
-    if(r.ok && d.ok){ st.dernier=js; try{ localStorage.removeItem(_feuilleCle(id)); }catch(e){} _feuilleStat(id,'sauvegardé'); }
+    if(r.ok && d.ok){ st.dernier=js; try{ localStorage.removeItem(_feuilleCle(id)); }catch(e){} _feuilleStat(id,'sauvegardé');
+      // lot 6 pt 6c : écrire fait avancer le statut à « Séquencier en cours » — autoStatut ne PATCHe qu'UNE fois
+      // (garde cur < …), jamais à chaque sauvegarde, et SANS notif chef (champ 'Feuille ecrite', pas 'Lien sequencier').
+      if((M.texte||'').trim()){ try{ autoStatut(id,'Feuille ecrite', true); }catch(e){} }
+    }
     else _feuilleStat(id, r.status===403?'accès restreint':'échec — brouillon local gardé');
   }catch(e){ _feuilleStat(id,'hors ligne — brouillon local gardé'); }
 }
@@ -7791,7 +7843,9 @@ async function autoStatut(id, field, value){
   const cur=statutIndex(s.statut);
   let newStatut=null;
 
-  if(field==='Lien sequencier' && cur < statutIndex('Séquencier en cours'))
+  // lot 6 : écrire dans la feuille (6c) ou ouvrir la relecture (6d) avance le statut COMME un lien Google Doc,
+  // mais SANS la notif chef ci-dessous (gardée au seul 'Lien sequencier' : la feuille a « Envoyer aux chefs »).
+  if((field==='Lien sequencier' || field==='Feuille ecrite' || field==='Ouverture relecture') && cur < statutIndex('Séquencier en cours'))
     newStatut='Séquencier en cours';
   // Notif directe au chef quand séquencier déposé
   if(field==='Lien sequencier' && value && s.chef && currentUser && s.chef !== currentUser?.nom) {
