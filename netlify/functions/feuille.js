@@ -23,7 +23,10 @@ const { authFonction } = require('./_funcauth');
 
 const MAX_FEUILLE = 200 * 1024;     // 200 Ko de JSON : très au-dessus d'un séquencier (dizaines de Ko), très en dessous des 500 Ko/requête
 const MAX_TEXTE = 100000, MAX_BLOC = 20000, MAX_NOM = 200, MAX_DATE = 20;
+const MAX_ELS = 100, MAX_LIEN = 2000, MAX_LEG = 300;                // lot 1b : éléments posés sur des indices de mots
+const PALETTE = new Set(['Fiche', 'Photo', 'Vidéo', 'Chiffre', 'Citation', 'Texte curation']);
 const str = (v, n) => String(v == null ? '' : v).slice(0, n);
+const idxOuNull = (v) => Number.isInteger(v) && v >= 0 && v <= 100000 ? v : null;
 const normId = (s) => String(s || '').replace(/-/g, '').toLowerCase();
 const idOk = (s) => /^[0-9a-f]{32}$/.test(normId(s));
 
@@ -40,11 +43,26 @@ function compteur(store) {
   };
 }
 
-// Enveloppe DÉFINITIVE, validée et bornée. 1a n'écrit que news[0].texte depuis l'UI ; les autres champs
-// existent (vides) pour que 1b soit purement additif. UNE seule entrée news ; lieu/lie vides (décidé).
+// Enveloppe DÉFINITIVE, validée et bornée. UNE seule entrée news ; lieu/lie vides (décidé).
+// Lot 1b (ADDITIF, zéro migration) : news[0].elements (palette posée sur indices de mots) + musique globale.
+// Un élément : { cle, type∈PALETTE, debut, fin (indices de mots | null), lien, voixOff, sonBase, legende }.
+function normElement(e) {
+  const o = (e && typeof e === 'object') ? e : {};
+  return {
+    cle: /^[a-z0-9_]{1,40}$/i.test(String(o.cle || '')) ? String(o.cle) : ('e_' + Math.random().toString(36).slice(2, 10)),
+    type: PALETTE.has(o.type) ? o.type : 'Fiche',
+    debut: idxOuNull(o.debut),
+    fin: idxOuNull(o.fin),
+    lien: str(o.lien, MAX_LIEN),
+    voixOff: o.voixOff === true,
+    sonBase: o.sonBase === true,
+    legende: str(o.legende, MAX_LEG),
+  };
+}
 function normaliserFeuille(f, id) {
   const src = (f && typeof f === 'object') ? f : {};
   const n0 = Array.isArray(src.news) && src.news[0] && typeof src.news[0] === 'object' ? src.news[0] : {};
+  const els = Array.isArray(n0.elements) ? n0.elements.slice(0, MAX_ELS).map(normElement) : [];
   return {
     format: 'feuille-ecriture',
     version: 1,
@@ -53,7 +71,8 @@ function normaliserFeuille(f, id) {
     date: str(src.date, MAX_DATE),
     intro: str(src.intro, MAX_BLOC),
     fin: str(src.fin, MAX_BLOC),
-    news: [{ texte: str(n0.texte, MAX_TEXTE) }],
+    musique: str(src.musique, MAX_LIEN),          // 1b : lien musique GLOBAL (optionnel) sur tout le film
+    news: [{ texte: str(n0.texte, MAX_TEXTE), elements: els }],
   };
 }
 

@@ -83,6 +83,22 @@ async function call(method, { id = ID, rm, review, body } = {}) {
   ok('#7 enveloppe définitive : format/version/id, UNE news, lieu/lie absents (1b additif)',
     f && f.format === 'feuille-ecriture' && f.version === 1 && f.id === ID && Array.isArray(f.news) && f.news.length === 1 && f.news[0].lieu === undefined);
 
+  console.log('\n\x1b[1mENVELOPPE 1b (additif : elements + musique)\x1b[0m');
+  const env = { feuille: { musique: 'https://exemple/mus', news: [{ texte: 'un deux trois quatre', elements: [
+    { type: 'Vidéo', debut: 1, fin: 2, lien: 'https://v', voixOff: true, sonBase: false, legende: 'plan' },
+    { type: 'PasDansLaPalette', debut: 0, fin: 'x', bidon: 42 },   // type hors palette → défaut ; fin invalide → null ; champ parasite ignoré
+  ] }] } };
+  const sv2 = await call('PUT', { rm: { id: 'm1', code: 'OK' }, body: env });
+  ok('⛔ #9 sauvegarde enrichie reste 1 set, 0 get/list/delete [' + JSON.stringify(sv2.j._ops) + ']',
+    sv2.status === 200 && sv2.j._ops.set === 1 && sv2.j._ops.get === 0 && sv2.j._ops.list === 0 && sv2.j._ops.delete === 0);
+  const ld2 = await call('GET', { rm: { id: 'm1', code: 'OK' } });
+  const F = ld2.j.feuille, els = F && F.news && F.news[0] && F.news[0].elements;
+  ok('#9 musique globale + elements round-trip', F && F.musique === 'https://exemple/mus' && Array.isArray(els) && els.length === 2);
+  ok('#9 Vidéo : lien + voixOff/sonBase + ancrage {debut,fin} conservés',
+    els && els[0].type === 'Vidéo' && els[0].lien === 'https://v' && els[0].voixOff === true && els[0].sonBase === false && els[0].debut === 1 && els[0].fin === 2);
+  ok('#9 type hors palette → défaut Fiche ; fin invalide → null ; champ parasite retiré',
+    els && els[1].type === 'Fiche' && els[1].fin === null && els[1].bidon === undefined);
+
   console.log('\n\x1b[1mBORNES\x1b[0m');
   const bad = await call('GET', { id: 'pas-un-id', rm: { id: 'm1', code: 'OK' } });
   ok('#8 id invalide → 400 [' + bad.status + ']', bad.status === 400);
@@ -90,15 +106,13 @@ async function call(method, { id = ID, rm, review, body } = {}) {
   ok('#8 corps > 200 Ko → 413 [' + gros.status + ']', gros.status === 413);
 
   console.log('\n\x1b[1mPERTE DE DONNÉES (lecture en panne ≠ feuille absente)\x1b[0m');
-  // On écrit un vrai séquencier, puis on fait TOMBER la lecture Blobs. Un GET ne doit PAS répondre
-  // « ok:true, feuille:null » (ce que l'UI prendrait pour une feuille vide → écrasement). Il doit échouer.
   await call('PUT', { rm: { id: 'm1', code: 'OK' }, body: { feuille: { news: [{ texte: 'SEQUENCIER REEL' }] } } });
   mem.__fail = true;
   const panne = await call('GET', { rm: { id: 'm1', code: 'OK' } });
   mem.__fail = false;
   ok('⛔ #10 lecture en panne → ok:false, PAS ok:true/feuille:null [' + panne.status + '/' + JSON.stringify(panne.j.ok) + ']',
-    panne.status >= 500 && panne.j.ok === false && !('feuille' in panne.j && panne.j.feuille === null && panne.j.ok === true));
-  // Régression : rétablir « .get(...).catch(()=>null) » dans feuille.js fait répondre 200/ok:true/feuille:null → #10 rouge.
+    panne.status >= 500 && panne.j.ok === false);
+  // Régression : rétablir « .get(...).catch(()=>null) » dans feuille.js → 200 ok:true feuille:null → #10 rouge.
   const sain = await call('GET', { rm: { id: 'm1', code: 'OK' } });
   ok('#10 lecture saine après panne → le séquencier réel est toujours là', sain.status === 200 && sain.j.ok === true && sain.j.feuille && sain.j.feuille.news[0].texte === 'SEQUENCIER REEL');
 
