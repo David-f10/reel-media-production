@@ -58,8 +58,11 @@ const ID = 'babababababababababababababab8b0';
       const hasUrl = cle => !!els.querySelector('.ff-card[data-h="' + cle + '"] input[type="url"]');
       out.lienPhoto = hasUrl('p1'); out.lienVideo = hasUrl('v1'); out.lienAccroche = hasUrl('a1');
       out.pasDeCase = !/voix off|son de base/i.test(els.textContent);
-      // #4 : palette rend un bouton pour un régime
-      out.boutonRegime = /\+ Voix off/.test(sf.innerHTML);
+      // #4 : lot 8d — plus de palette ; le MENU à la sélection propose les types, régimes compris.
+      const taM = document.getElementById('feuille-ta-' + ID); taM.focus(); taM.setSelectionRange(0, 3);
+      feuilleSelMenu(ID);
+      const menu = document.getElementById('feuille-menu');
+      out.boutonRegime = !!menu && /Voix off/.test(menu.innerHTML) && /Photo/.test(menu.innerHTML);
       // #5 : migration des types RETIRÉS d'une ancienne feuille (décision David).
       const mig = _feModeleDepuis({ news: [{ texte: 'a b c', elements: [
         { type: 'Chiffre', debut: 0, fin: 0 }, { type: 'Citation', debut: 1, fin: 1 }, { type: 'Fiche', debut: 2, fin: 2 } ] }] });
@@ -70,7 +73,7 @@ const ID = 'babababababababababababababab8b0';
     ok('⛔ #1 palette = types réels (sans Chiffre/Citation/Fiche ; + Étiquette d\'accroche, Facecam, régimes) [' + JSON.stringify(r.palette) + ']', r.sansAnciens && r.accroche && r.facecam && r.regimes);
     ok('⛔ #2 numérotation par type dans l\'ordre du texte [' + JSON.stringify(r.n) + ']', r.numOk === true);
     ok('⛔ #3 lien SEULEMENT Vidéo/Photo + plus aucune case voix off/son [photo=' + r.lienPhoto + ' vidéo=' + r.lienVideo + ' accroche=' + r.lienAccroche + ' pasCase=' + r.pasDeCase + ']', r.lienPhoto === true && r.lienVideo === true && r.lienAccroche === false && r.pasDeCase === true);
-    ok('#4 les régimes sont posables (bouton de palette « + Voix off »)', r.boutonRegime === true);
+    ok('#4 le menu à la sélection propose les types, régimes compris (Voix off + Photo)', r.boutonRegime === true);
     ok('⛔ #5 migration : Chiffre/Citation → « Texte curation », Fiche → « Étiquette d\'accroche » [' + JSON.stringify(r.migre) + ']', r.migre[0] === 'Texte curation' && r.migre[1] === 'Texte curation' && r.migre[2] === "Étiquette d'accroche");
     console.log('\n' + (fails ? '\x1b[31m' + fails + ' FAIL' : '\x1b[32mTOUT VERT') + '\x1b[0m');
   } catch (e) { console.error('ERREUR BANC :', e && e.stack || e); fails++; }
