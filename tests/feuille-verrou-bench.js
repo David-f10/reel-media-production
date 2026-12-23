@@ -1,12 +1,15 @@
 'use strict';
 // Banc NAVIGATEUR — Lot 2 : VERROU DE TEXTE côté navigateur (décision David : verrou client, pas serveur).
-// Pendant la relecture (enRelecture), la zone de prose est en lecture seule et la palette d'écriture est gelée ;
-// les contrôles d'annotation du chef (Barrer / Je valide) sont présents. Hors relecture, la prose est éditable.
+// Lot 5 : un seul texte à l'écran. En relecture il n'y a AUCUNE zone de saisie ; l'aperçu annoté est seul et le
+// chef sélectionne par GLISSEMENT. La palette d'écriture est gelée, les contrôles d'annotation (Barrer / Je valide)
+// sont présents. Hors relecture (écriture) : l'aperçu + « Modifier le texte », qui fait apparaître la zone ÉDITABLE.
 //
-//   #1 (mordant) : relecture OUVERTE → <textarea> readonly (inerte)
+//   #1 (mordant) : relecture OUVERTE → AUCUNE zone de saisie éditable (texte verrouillé) + aperçu présent
 //   #2           : relecture OUVERTE → palette d'écriture gelée (pas de bouton « + Fiche ») ; annotation présente
-//   #3           : relecture FERMÉE → <textarea> éditable (non readonly)
-// Reproduction (voir rapport) : retirer le `readonly` conditionnel de renderFeuilleSurface → #1 rouge.
+//   #3           : écriture → « Modifier le texte » + palette, pas de saisie par défaut, et l'édition donne une zone ÉDITABLE
+//   #4           : accepter PENDANT la relecture change le texte + réancre, la prose restant verrouillée (aucune saisie)
+// Reproduction (voir rapport) : faire rendre une <textarea> en relecture (p. ex. ignorer `verrou` dans le branchement
+//   édition de renderFeuilleSurface) → #1 rouge, car une zone de saisie éditable réapparaît.
 
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
