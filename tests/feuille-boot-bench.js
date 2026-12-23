@@ -34,7 +34,8 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
       const src = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
       const nIntervals = (src.match(/setInterval\(/g) || []).length;
       ok('⛔ #1 aucun setInterval neuf (exactement 3) [' + nIntervals + ']', nIntervals === 3);
-      ok('⛔ #2 feuilleCharger dans openDetail enveloppé try/catch', /try \{ feuilleCharger\(id\); \} catch/.test(src));
+      ok('⛔ #2 la fiche ouvre la fenêtre via ouvrirFenetreFeuille (définie), pas de chargement inline bloquant',
+        /onclick="ouvrirFenetreFeuille\('\$\{id\}'\)"/.test(src) && /function ouvrirFenetreFeuille/.test(src));
       ok('#3 FEUILLE_FLUSH_MS = 30000, constante nommée', /const FEUILLE_FLUSH_MS = 30000/.test(src));
     }
 
@@ -52,12 +53,13 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
         reached,
         feuilleCharger: typeof feuilleCharger === 'function',
         feuilleSauver: typeof feuilleSauver === 'function',
+        ouvrir: typeof ouvrirFenetreFeuille === 'function',
         flush: (typeof FEUILLE_FLUSH_MS !== 'undefined') ? FEUILLE_FLUSH_MS : null,
       };
     });
     ok('⛔ #4 l\'app démarre : openDetail + appLoadData définis ET exécution top-level franchie (pas de throw au chargement)', boot.openDetail && boot.appLoadData && boot.reached);
-    ok('#4 fonctions feuille définies + FEUILLE_FLUSH_MS=30000 [' + boot.flush + ']',
-      boot.feuilleCharger && boot.feuilleSauver && boot.flush === 30000);
+    ok('#4 fonctions feuille définies (dont ouvrirFenetreFeuille) + FEUILLE_FLUSH_MS=30000 [' + boot.flush + ']',
+      boot.feuilleCharger && boot.feuilleSauver && boot.ouvrir && boot.flush === 30000);
 
     // ── INERTIE + PERTE DE DONNÉES : lecture en panne → ne lève pas, surface non éditable, AUCUNE sauvegarde derrière ──
     const res = await page.evaluate(async () => {

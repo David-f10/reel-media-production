@@ -16,6 +16,70 @@
 /* Halo discret sur les cartes/lignes fraîchement mises à jour par le rafraîchissement auto */
 @keyframes majflash { 0% { box-shadow: 0 0 0 2px #EF9F27; background-color: rgba(239,159,39,.10); } 100% { box-shadow: none; } }
 .maj-flash { animation: majflash 1.5s ease-out; }
+
+/* ─── Lot 5 — FENÊTRE Séquencier (plein écran, surface CLAIRE ; choix David : lisibilité type Google Docs).
+   L'app HAVANA reste sombre ; cette fenêtre est claire. Classes préfixées ff- (aucune collision). ─── */
+.ff-win{position:fixed;inset:0;z-index:10050;background:#F4F5F7;display:flex;flex-direction:column;color:#1E2230;font-family:var(--font)}
+.ff-topbar{display:flex;align-items:center;gap:12px;padding:10px 16px;background:#171C2B;color:#E7E9F0;border-bottom:1px solid #2A3042}
+.ff-topbar .ff-titre{font-weight:600;font-size:15px;color:#fff} .ff-topbar .ff-etat{font-size:12px;color:#A7ACBD} .ff-topbar .ff-sp{flex:1}
+.ff-tbtn{font:inherit;font-size:13px;padding:6px 12px;border-radius:7px;border:1px solid #2A3042;background:#222a3d;color:#E7E9F0;cursor:pointer;white-space:nowrap}
+.ff-tbtn.rouge{border-color:#6a2435;color:#ff9bb0;background:rgba(214,59,92,.14)} .ff-tbtn.valider{background:#179268;border-color:#179268;color:#fff}
+.ff-bandeau{display:flex;align-items:center;gap:10px;padding:9px 16px;font-size:13px}
+.ff-bandeau .ff-sp{flex:1} .ff-bandeau .pt{width:9px;height:9px;border-radius:50%}
+.ff-bandeau.rouge{background:#FBE9ED;border-bottom:1px solid #f1c6d0;color:#a3203c} .ff-bandeau.rouge .pt{background:#D63B5C}
+.ff-bandeau.vert{background:#E4F5EE;border-bottom:1px solid #bfe6d6;color:#0f6b4b} .ff-bandeau.vert .pt{background:#179268}
+.ff-bandeau .bb{font-size:12px;padding:4px 10px;border-radius:6px;border:1px solid currentColor;cursor:pointer;background:transparent;color:inherit}
+.ff-body{flex:1;display:flex;justify-content:center;min-height:0;overflow:auto}  /* groupe de colonnes CENTRÉ : le vide des grands écrans se répartit des deux côtés */
+.ff-suggcol{width:330px;flex:none;border-right:1px solid #E4E6EC;background:#fff;padding:16px 14px 40px;overflow:auto}
+.ff-shead{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px} .ff-shead b{font-size:13px}
+.ff-legend{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;font-size:11px;color:#5A6072}
+.ff-legend span{display:inline-flex;align-items:center;gap:4px} .ff-legend i{width:9px;height:9px;border-radius:2px;display:inline-block}
+.ff-sugg{position:relative;border:1px solid #E4E6EC;border-left:3px solid #CDD1DB;border-radius:7px;background:#F7F8FA;padding:8px 10px;margin-bottom:12px;font-size:12px;transition:box-shadow .1s,border-color .1s}
+.ff-sugg.barrer{border-left-color:#D63B5C} .ff-sugg.ajouter{border-left-color:#179268} .ff-sugg.commenter{border-left-color:#B98D22}
+.ff-sugg .qui{color:#99A0AF;font-size:11px;margin-bottom:2px}
+.ff-sugg .act{margin-top:6px;display:flex;gap:6px}
+.ff-sugg .act button{font-size:10px;padding:2px 9px;border-radius:4px;border:1px solid #179268;background:none;color:#179268;cursor:pointer}
+.ff-sugg .act .no{border-color:#CDD1DB;color:#5A6072}
+.ff-journal{margin-top:10px;border-top:1px solid #E4E6EC;padding-top:10px;font-size:11px;color:#5A6072} .ff-journal .j{padding:2px 0} .ff-journal b{color:#1E2230}
+.ff-center{flex:0 1 760px;min-width:0;padding:22px 26px;max-width:760px}  /* largeur de lecture plafonnée à 760 (NE PAS grandir au-delà) ; peut rétrécir sur petit écran */
+.ff-infobar{display:flex;gap:14px;align-items:center;margin-bottom:12px;color:#5A6072;font-size:12px} .ff-infobar .n{color:#179268;font-weight:600}
+.ff-aide{margin-bottom:16px;padding:10px 12px;background:#EEF4FB;border:1px solid #d7e5f4;border-radius:8px;font-size:12px;color:#2c4a68;line-height:1.7}
+.ff-aide b{color:#1e3a5c} .ff-aide .g{display:inline-block;margin-right:14px}
+.ff-annot{display:flex;gap:6px;align-items:center;margin-bottom:14px;padding:7px 10px;background:#FFF7E6;border:1px solid #f0e2bd;border-radius:8px;font-size:12px;color:#8a6410;flex-wrap:wrap}
+.ff-annot .ab{font:inherit;font-size:12px;padding:3px 9px;border-radius:6px;border:1px solid #CDD1DB;background:#fff;color:#1E2230;cursor:pointer} .ff-annot .ab.vl{border-color:#179268;color:#179268}
+.ff-ta{width:100%;min-height:120px;resize:vertical;margin-bottom:10px;font:inherit;font-size:16px;line-height:1.7;padding:10px 12px;border:1px solid #CDD1DB;border-radius:8px;background:#fff;color:#23283a}
+.ff-ta[readonly]{background:#f3f4f7}
+.ff-prose{font-size:16px;line-height:2.1;color:#23283a;margin-bottom:10px}
+.ff-prose .w{cursor:pointer;border-radius:2px;transition:background .1s}
+.ff-lab{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.03em;color:#fff;padding:1px 6px;border-radius:4px;margin-right:4px;vertical-align:2px}
+.ff-sel{background:rgba(206,160,60,.3);border-radius:2px}
+.ff-m-barrer{text-decoration:line-through;text-decoration-color:#D63B5C;color:#9a5464}
+.ff-m-comm{box-shadow:inset 0 -2px 0 #B98D22;background:rgba(185,141,34,.1)}
+.ff-hot{background:#fff3cf !important;box-shadow:0 0 0 2px #f0d98a !important;border-radius:3px}
+.ff-sugg.ff-hot,.ff-card.ff-hot{background:#fff9e8 !important;border-color:#e9cf7d !important}
+.ff-pal{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 12px}
+.ff-pal button{font:inherit;font-size:11px;padding:3px 8px;border-radius:5px;background:#fff;cursor:pointer}
+.ff-modif{font-size:12px;padding:5px 10px;border:1px solid #CDD1DB;border-radius:6px;background:#fff;color:#5A6072;cursor:pointer;margin-bottom:8px}
+.ff-musique{margin-top:16px;max-width:480px} .ff-musique .ml{font-size:11px;color:#5A6072;margin-bottom:4px}
+.ff-musique input{width:100%;font:inherit;font-size:13px;padding:7px 10px;border:1px solid #CDD1DB;border-radius:7px;background:#fff;color:#1E2230}
+/* surface CLAIRE : les champs doivent rester clairs. base.css (chargé APRÈS ce <style>) stylise input[type=url]/[type=text]
+   en sombre à spécificité (0,1,1) ; on repasse au-dessus avec les sélecteurs de type (0,2,1). */
+.ff-win input[type=url],.ff-win input[type=text],.ff-win textarea,.ff-win select{background:#fff;color:#1E2230;border:1px solid #CDD1DB} .ff-win textarea[readonly]{background:#f3f4f7}
+.ff-win input::placeholder,.ff-win textarea::placeholder{color:#9AA0AD}
+.ff-right{width:330px;flex:none;border-left:1px solid #E4E6EC;padding:18px 16px 40px;background:#fff}
+.ff-right .count{font-size:12px;color:#5A6072;margin-bottom:12px}
+.ff-card{border:1px solid #E4E6EC;border-radius:9px;background:#fff;padding:10px;margin-bottom:10px;box-shadow:0 1px 2px rgba(20,25,40,.04);transition:box-shadow .1s,border-color .1s}
+.ff-card .fr{display:flex;align-items:center;gap:8px}
+.ff-card .vign{width:60px;height:40px;border-radius:5px;background:linear-gradient(135deg,#e9ebf0,#dcdfe7);flex:none;display:flex;align-items:center;justify-content:center;color:#99A0AF;font-size:9px}
+.ff-card .meta{flex:1;min-width:0} .ff-card .sur{font-size:12px;color:#1E2230} .ff-card .lg{font-size:11px;color:#5A6072;margin-top:2px}
+.ff-card input{font:inherit;font-size:11px;padding:4px 7px;border:1px solid #CDD1DB;border-radius:5px;background:#fff;color:#1E2230}
+.ff-card .ret{font-size:10px;color:#D63B5C;background:none;border:none;cursor:pointer;padding:0;margin-top:6px}
+.ff-ovl{position:fixed;inset:0;z-index:10060;background:rgba(14,16,24,.45);display:flex;align-items:center;justify-content:center}
+.ff-dlg{width:460px;max-width:92%;background:#fff;border-radius:12px;box-shadow:0 24px 70px rgba(0,0,0,.4);padding:20px;color:#1E2230}
+.ff-dlg h3{margin:0 0 4px;font-size:16px} .ff-dlg p{font-size:13px;color:#5A6072;margin:6px 0} .ff-dlg ul{font-size:13px;margin:8px 0;padding-left:18px;color:#1E2230}
+.ff-dlg .row{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+.ff-dlg .b{font:inherit;font-size:13px;padding:8px 14px;border-radius:8px;border:1px solid #CDD1DB;background:#fff;color:#1E2230;cursor:pointer} .ff-dlg .b.primaire{background:#2F7FD1;border-color:#2F7FD1;color:#fff}
+@media(max-width:1000px){ .ff-suggcol,.ff-right{width:260px} .ff-center{padding:16px} }
 </style>
 <script
   src="https://js-de.sentry-cdn.com/a555d2e77ba48da5ec408a38b6e95eec.min.js"
@@ -1356,8 +1420,7 @@ function openDetail(id, forcePadOpen=false){
     </div>
     <div class="field" id="feuille-wrap-${id}" style="margin-bottom:12px">
       <div class="field-label" style="margin-bottom:6px">Séquencier dans HAVANA</div>
-      <div id="feuille-surface-${id}"></div>
-      <div id="feuille-stat-${id}" style="font-size:10px;color:var(--text3);margin-top:3px"></div>
+      <button type="button" class="nav-btn" onclick="ouvrirFenetreFeuille('${id}')" style="width:100%;font-size:13px;padding:9px 12px">✍ Écrire le séquencier</button>
     </div>
     ${s.format==='Brand' ? `
       <div class="brand-seq-actions" style="display:flex;gap:8px;margin-bottom:4px;flex-wrap:wrap">
@@ -1686,8 +1749,8 @@ function openDetail(id, forcePadOpen=false){
   setTimeout(()=>loadMusiques(id),100);
   // Charger les versions de montage
   setTimeout(()=>loadVersions(id), 100);
-  // Lot 1a — séquencier HAVANA (banc d'essai) : chargement fire-and-forget, JAMAIS bloquant pour la fiche
-  setTimeout(()=>{ try { feuilleCharger(id); } catch(e) {} }, 100);
+  // Lot 5 — le séquencier s'ouvre en fenêtre plein écran via le bouton « Écrire le séquencier » (ouvrirFenetreFeuille).
+  // Plus de chargement en ligne à l'ouverture de la fiche : la fenêtre charge quand on l'ouvre.
   // Pré-charger les dossiers Drive en arrière-plan (pour openDriveFolderSync)
   [s.lien1,s.lien2,s.lien3,s.livrable1,s.livrable2,s.livrable3]
     .filter(l=>l&&l.includes('drive.google.com'))
@@ -7239,6 +7302,7 @@ const FEUILLE_FLUSH_MS = 30000;
 const _feuilleEtat = {};    // par sujetId : { flushT, draftT, dernier(JSON) }
 const _feuilleModele = {};  // par sujetId : { texte, elements:[], musique }
 const _feSel = {};          // par sujetId : { a, b } indices de mots sélectionnés ; a/b null = rien
+const _feEdition = {};      // par sujetId : true quand la zone de saisie (textarea) est affichée pour « Modifier le texte »
 const _feCol = { 'Fiche':'#378ADD', 'Photo':'#1D9E75', 'Vidéo':'#EF9F27', 'Chiffre':'#7F77DD', 'Citation':'#CEA03C', 'Texte curation':'#8A8A98' };
 function _feuilleTA(id){ return document.getElementById('feuille-ta-'+id); }
 function _feuilleStat(id, t){ const e=document.getElementById('feuille-stat-'+id); if(e) e.textContent=t; }
@@ -7311,13 +7375,14 @@ async function feuilleRelecture(id, ouvrir){
 }
 // suggestion d'un chef (SON compte, estampillé serveur) : capture la sélection de CARACTÈRES + 40 car. de contexte
 async function feuilleSuggerer(id, type){
-  const M=_feuilleModele[id], ta=_feuilleTA(id); if(!M||!ta) return;
+  const M=_feuilleModele[id]; if(!M) return;
   let payload;
   if(type==='valide'){ payload={ type:'valide' }; }
   else {
-    const a=ta.selectionStart, b=ta.selectionEnd, t=ta.value, vise=t.slice(a,b);
-    if(type!=='ajouter' && !vise){ _feuilleStat(id,'sélectionne d’abord le passage visé'); return; }
-    payload={ type, zone:'news', a, b, vise, avant:t.slice(Math.max(0,a-40),a), apres:t.slice(b,b+40) };
+    const t=M.texte||'', r=_feSelMots(id);   // a/b caractères issus de la sélection par GLISSEMENT sur l'aperçu
+    if(type!=='ajouter' && !r){ _feuilleStat(id,'glisse pour sélectionner le passage visé'); return; }
+    if(r){ payload={ type, zone:'news', a:r.a, b:r.b, vise:t.slice(r.a,r.b), avant:t.slice(Math.max(0,r.a-40),r.a), apres:t.slice(r.b,r.b+40) }; }
+    else { payload={ type:'ajouter', zone:'news', a:0, b:0, vise:'', avant:'', apres:'' }; }  // « ajouter » sans sélection : remplit un bloc vide
     if(type==='ajouter'||type==='commenter'){ const txt=prompt(type==='ajouter'?'Texte à ajouter :':'Commentaire :'); if(txt==null||!txt.trim()) return; payload.texte=txt.trim(); }
   }
   try{
@@ -7366,95 +7431,174 @@ function feuilleRefuser(id, entryId){
 }
 // Surface complète (chargement + après édition du texte). Le textarea n'est PAS re-rendu sur chaque frappe
 // (perte de curseur) : seuls le ruban de mots et la liste d'éléments sont re-rendus par morceaux.
+// ─── Lot 5 — FENÊTRE plein écran. Remplace le bloc en ligne : dans la fiche, un bouton « Écrire le séquencier »
+// ouvre cette fenêtre (patron #video-player-modal). MOTEUR INCHANGÉ (modèle, ancrage, reancrer, stockage, journal,
+// verrou, suggestions, accepter/refuser, « Je valide »→toggleValidationSeq, cloisonnement) : on DÉPLACE et on HABILLE.
+// La zone de texte reste un <textarea> (écriture + sélection de caractères du chef) ; le ruban de mots est l'aperçu
+// annoté (étiquettes, marques de suggestion, survol croisé). Aucun setInterval neuf.
+function ouvrirFenetreFeuille(id){
+  if(document.getElementById('feuille-fenetre')) return;
+  const s=sujets.find(x=>x.id===id);
+  const win=document.createElement('div'); win.id='feuille-fenetre'; win.className='ff-win';
+  win.innerHTML = `<div class="ff-topbar">
+      <span class="ff-titre">${s?escapeHtml((s.code||'')+' · '+(s.format||'')):'Séquencier'}</span>
+      <span class="ff-etat" id="feuille-stat-${id}"></span>
+      <span class="ff-sp"></span>
+      <button class="ff-tbtn rouge" id="feuille-btn-rel-${id}" onclick="feuilleBoutonRelecture('${id}')">Relecture des chefs</button>
+      <button class="ff-tbtn" onclick="fermerFenetreFeuille()">Fermer</button>
+    </div>
+    <div id="feuille-bandeaux-${id}"></div>
+    <div id="feuille-surface-${id}" class="ff-body"></div>`;
+  document.body.appendChild(win);
+  // survol croisé : carte (élément ou suggestion) ↔ son passage dans le texte, via data-h partagé (délégué).
+  win.addEventListener('mouseover', (e)=>{ const t=e.target.closest&&e.target.closest('[data-h]'); if(!t) return;
+    (t.getAttribute('data-h')||'').split(/\s+/).filter(Boolean).forEach(k=>{ win.querySelectorAll('[data-h~="'+k+'"]').forEach(x=>x.classList.add('ff-hot')); }); });
+  win.addEventListener('mouseout', ()=>{ win.querySelectorAll('.ff-hot').forEach(x=>x.classList.remove('ff-hot')); });
+  win._esc=(e)=>{ if(e.key==='Escape' && !document.getElementById('feuille-envoi')) fermerFenetreFeuille(); };
+  document.addEventListener('keydown', win._esc);
+  feuilleCharger(id);
+}
+function fermerFenetreFeuille(){ const win=document.getElementById('feuille-fenetre'); if(!win) return;
+  try{ _feuilleFlushTous(); }catch(e){} feuilleFermerEnvoi();
+  if(win._esc) document.removeEventListener('keydown', win._esc); win.remove(); }
+// bouton « Relecture des chefs » : en relecture → clore ; sinon → dialogue « Envoyer aux chefs »
+function feuilleBoutonRelecture(id){ if(_feVerrou(id)) feuilleRelecture(id,false); else feuilleOuvrirEnvoi(id); }
+function feuilleOuvrirEnvoi(id){ if(document.getElementById('feuille-envoi')) return;
+  const d=document.createElement('div'); d.id='feuille-envoi'; d.className='ff-ovl';
+  d.innerHTML=`<div class="ff-dlg"><h3>Envoyer aux chefs</h3>
+    <p>La relecture s'ouvre et les chefs sont prévenus (notification).</p>
+    <p style="color:#1E2230;font-weight:600;margin-bottom:0">Ce qui part aux chefs :</p>
+    <ul><li>le texte, les titres de fiche</li><li>les éléments posés (type + passage)</li><li>leurs suggestions et « Je valide » reviennent ici</li></ul>
+    <p><b>Jusqu'à ce que tu clores la relecture.</b> Le texte reste verrouillé, les médias restent libres.</p>
+    <div class="row"><button class="b" onclick="feuilleFermerEnvoi()">Annuler</button><button class="b primaire" onclick="feuilleEnvoyer('${id}')">Envoyer aux chefs</button></div></div>`;
+  document.body.appendChild(d); }
+function feuilleFermerEnvoi(){ const d=document.getElementById('feuille-envoi'); if(d) d.remove(); }
+function feuilleEnvoyer(id){ feuilleFermerEnvoi(); feuilleRelecture(id,true); }
+function feuilleToutAccepter(id){ const M=_feuilleModele[id]; if(!M) return; feEnAttente(M.journal,M.decisions).slice().forEach(e=>feuilleAccepter(id,e.id)); }
+// met à jour le chrome (bandeaux rouge/vert + libellé du bouton relecture)
+function _feMajChrome(id, verrou){
+  const M=_feuilleModele[id]||_feModeleVide();
+  const b=document.getElementById('feuille-bandeaux-'+id);
+  if(b){
+    if(verrou){
+      const att=feEnAttente(M.journal,M.decisions), vals=[...new Set((M.journal||[]).filter(e=>e.type==='valide').map(e=>e.prenom).filter(Boolean))];
+      if(vals.length && !att.length)
+        b.innerHTML=`<div class="ff-bandeau vert"><span class="pt"></span><b>Validée par ${escapeHtml(vals.join(', '))}</b> · ${(M.journal||[]).filter(e=>FE_SUGG.has(e.type)).length} suggestion(s)<span class="ff-sp"></span><button class="bb" onclick="feuilleRelecture('${id}',false)">Clore la relecture</button></div>`;
+      else
+        b.innerHTML=`<div class="ff-bandeau rouge"><span class="pt"></span><b>${att.length} correction(s) en attente</b> · texte verrouillé tant que la relecture est ouverte<span class="ff-sp"></span><button class="bb" onclick="feuilleRelecture('${id}',false)">Clore la relecture</button></div>`;
+    } else b.innerHTML='';
+  }
+  const btn=document.getElementById('feuille-btn-rel-'+id);
+  if(btn){ btn.textContent=verrou?'Clore la relecture':'Relecture des chefs'; btn.className='ff-tbtn'+(verrou?'':' rouge'); }
+}
 function renderFeuilleSurface(id){
   const wrap=document.getElementById('feuille-surface-'+id); if(!wrap) return;
   const M=_feuilleModele[id]||(_feuilleModele[id]=_feModeleVide());
-  const verrou=_feVerrou(id), et=feEtatFeuille(M.journal, M.decisions, M.enRelecture);
-  const barre = `<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">
-    <span style="display:inline-flex;align-items:center;gap:5px;font-size:11px"><span style="width:8px;height:8px;border-radius:50%;background:${et.couleur}"></span>${escapeHtml(et.libelle)}</span>
-    <button type="button" onclick="feuilleRelecture('${id}',${verrou?'false':'true'})" style="font-size:11px;padding:3px 10px;border:1px solid var(--border);background:var(--bg3);color:var(--text2);border-radius:5px;cursor:pointer">${verrou?'Fermer la relecture':'Ouvrir la relecture'}</button>
-  </div>`;
-  // zone de prose : LECTURE SEULE pendant la relecture (verrou navigateur, cf. _feVerrou). Aucune écriture d'élément non plus.
-  const ta = `<textarea id="feuille-ta-${id}" placeholder="Écrire le séquencier ici…" ${verrou?'readonly':`oninput="feuilleBrouillon('${id}')" onblur="feuilleTexteEdit('${id}')"`} style="width:100%;min-height:120px;resize:vertical;margin-bottom:8px;${verrou?'opacity:0.85;background:var(--bg3)':''}">${escapeHtml(M.texte)}</textarea>`;
-  if(verrou){
-    wrap.innerHTML = barre
-      + `<div style="font-size:11px;color:var(--amber);margin-bottom:6px">🔒 Relecture ouverte — texte verrouillé. Sélectionne un passage, puis annote.</div>`
-      + ta
-      + `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px">`
-        + `<button type="button" onclick="feuilleSuggerer('${id}','barrer')" style="font-size:11px;padding:3px 8px;border:1px solid var(--alerte);background:var(--bg3);color:var(--text2);border-radius:5px;cursor:pointer">Barrer</button>`
-        + `<button type="button" onclick="feuilleSuggerer('${id}','ajouter')" style="font-size:11px;padding:3px 8px;border:1px solid var(--border);background:var(--bg3);color:var(--text2);border-radius:5px;cursor:pointer">Ajouter</button>`
-        + `<button type="button" onclick="feuilleSuggerer('${id}','commenter')" style="font-size:11px;padding:3px 8px;border:1px solid var(--border);background:var(--bg3);color:var(--text2);border-radius:5px;cursor:pointer">Commenter</button>`
-        + `<button type="button" onclick="feuilleSuggerer('${id}','valide')" style="font-size:11px;padding:3px 10px;border:1px solid var(--green);background:var(--bg3);color:var(--green);border-radius:5px;cursor:pointer">✓ Je valide</button>`
-      + `</div>`
-      + `<div id="feuille-journal-${id}"></div>`;
-    _feRenderJournal(id);
+  const verrou=_feVerrou(id), nEl=(M.elements||[]).length;
+  _feMajChrome(id, verrou);
+  // ⛔ UN SEUL TEXTE à l'écran : l'aperçu annoté par défaut ; « Modifier le texte » met la zone de saisie à sa
+  //    place (édition), le blur réancre et revient à l'aperçu. La textarea n'existe dans le DOM QUE pendant
+  //    l'édition (_feEdition) — jamais masquée+périmée. Toute lecture de ta est gardée par _feEdition (sinon une
+  //    saisie périmée pourrait écraser M.texte à l'enregistrement, même famille que le défaut du lot 1a).
+  const edition = !verrou && !!_feEdition[id];
+  const barreAide=verrou
+    ? `<div class="ff-annot">🔒 Texte verrouillé — GLISSE pour sélectionner un passage dans le texte ci-dessous, puis : <button class="ab" onclick="feuilleSuggerer('${id}','barrer')">Barrer</button><button class="ab" onclick="feuilleSuggerer('${id}','ajouter')">Ajouter</button><button class="ab" onclick="feuilleSuggerer('${id}','commenter')">Commenter</button><button class="ab vl" onclick="feuilleSuggerer('${id}','valide')">✓ Je valide</button> <span>· les médias restent libres</span></div>`
+    : `<div class="ff-aide"><span class="g"><b>⊙ Poser un élément</b> : sélectionne des mots dans l'aperçu, puis clique un type.</span><span class="g"><b>⊙ Modifier le texte</b> : le bouton ci-dessous ; les éléments suivent les mots.</span><span class="g"><b>⊙ Chiffre</b> : sélectionne un nombre, puis Chiffre.</span></div>`;
+  const suggcol=verrou?`<div class="ff-suggcol">
+      <div class="ff-shead"><b>Suggestions des chefs (${feEnAttente(M.journal,M.decisions).length})</b><button onclick="feuilleToutAccepter('${id}')" style="font:inherit;font-size:11px;padding:3px 9px;border-radius:6px;border:1px solid #2F7FD1;background:none;color:#2F7FD1;cursor:pointer">Tout accepter</button></div>
+      <div class="ff-legend"><span><i style="background:#D63B5C"></i>barrer</span><span><i style="background:#179268"></i>ajouter</span><span><i style="background:#B98D22"></i>commenter</span></div>
+      <div style="font-size:11px;color:#99A0AF;margin-bottom:10px">Survole une suggestion : son passage s'allume dans le texte.</div>
+      <div id="feuille-sugg-${id}"></div>
+      <div id="feuille-journal-${id}" class="ff-journal"></div>
+    </div>`:'';
+  let center;
+  if(edition){
+    // La textarea remplace l'aperçu (un seul texte). Elle n'existe que dans cet état.
+    center=`<div class="ff-center">
+      <div class="ff-infobar"><span class="n">${nEl} élément${nEl>1?'s':''}</span><span>· conseil ≤ 5</span></div>
+      <div style="font-size:12px;color:#5A6072;margin-bottom:8px">✎ Modifie le texte — clique ailleurs pour revenir à l'aperçu annoté (les éléments suivent les mots).</div>
+      <textarea id="feuille-ta-${id}" class="ff-ta" placeholder="Écrire le séquencier ici…" oninput="feuilleBrouillon('${id}')" onblur="feuilleTexteEdit('${id}')">${escapeHtml(M.texte)}</textarea>
+    </div>`;
   } else {
-    wrap.innerHTML = barre + ta
-      + `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px">`
-        + FEUILLE_PALETTE.map(t=>`<button type="button" onclick="feuillePoser('${id}','${t}')" title="Poser sur les mots sélectionnés" style="font-size:11px;padding:3px 8px;border:1px solid ${_feCol[t]||'var(--border)'};background:var(--bg3);color:var(--text2);border-radius:5px;cursor:pointer">+ ${t}</button>`).join('')
-      + `</div>`
-      + `<div id="feuille-mots-${id}" style="font-size:13px;line-height:2;padding:8px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;min-height:36px;margin-bottom:8px"></div>`
-      + `<div id="feuille-els-${id}" style="margin-bottom:8px"></div>`
-      + `<div class="field"><div class="field-label" style="margin-bottom:4px;font-size:11px">Musique (lien, optionnel) — globale sur tout le film</div>`
-        + `<input type="url" id="feuille-mus-${id}" value="${escapeHtml(M.musique)}" placeholder="https://…" oninput="feuilleBrouillon('${id}')" onblur="feuilleMusique('${id}',this.value)" style="width:100%"></div>`
-      + `<div id="feuille-journal-${id}" style="margin-top:8px"></div>`;
-    _feRenderMots(id); _feRenderEls(id); _feRenderJournal(id);
+    const palette=verrou?'':`<div class="ff-pal">`+FEUILLE_PALETTE.map(t=>`<button type="button" onclick="feuillePoser('${id}','${t}')" title="Poser sur les mots sélectionnés dans l'aperçu" style="border:1px solid ${_feCol[t]||'#CDD1DB'};color:#1E2230">+ ${t}</button>`).join('')+`</div>`;
+    const musique=verrou?'':`<div class="ff-musique"><div class="ml">🎵 Musique (lien, global sur tout le film — optionnel)</div><input type="url" id="feuille-mus-${id}" value="${escapeHtml(M.musique)}" placeholder="https://…" oninput="feuilleBrouillon('${id}')" onblur="feuilleMusique('${id}',this.value)"></div>`;
+    const modif=verrou?'':`<button type="button" class="ff-modif" onclick="feuilleModifierTexte('${id}')">✎ Modifier le texte</button>`;
+    center=`<div class="ff-center">
+      <div class="ff-infobar"><span class="n">${nEl} élément${nEl>1?'s':''}</span><span>· conseil ≤ 5</span></div>
+      ${barreAide}
+      <div id="feuille-mots-${id}" class="ff-prose"></div>
+      ${modif}${palette}${musique}
+    </div>`;
   }
+  const right=`<div class="ff-right"><div class="count">${nEl} élément${nEl>1?'s':''} · conseil ≤ 5</div><div id="feuille-els-${id}"></div></div>`;
+  wrap.innerHTML = suggcol + center + right;
+  _feRenderMots(id); _feRenderEls(id); if(verrou){ _feRenderSugg(id); _feRenderJournal(id); }
 }
-// Journal de relecture : Accepter/Annuler par suggestion, actifs MÊME pendant la relecture (le verrou ne gèle
-// que l'édition libre du texte ; accepter modifie le texte via feReancrer — réf. LISEZMOI point 7).
+// cartes de suggestion (colonne gauche) : Accepter/Annuler actifs MÊME pendant la relecture (réf. LISEZMOI 7) ;
+// data-h = id de la suggestion → survol croisé avec son passage dans le texte.
+function _feRenderSugg(id){
+  const el=document.getElementById('feuille-sugg-'+id); if(!el) return;
+  const M=_feuilleModele[id]||_feModeleVide(), dec=M.decisions||{}, sugg=(M.journal||[]).filter(e=>FE_SUGG.has(e.type));
+  if(!sugg.length){ el.innerHTML='<div style="font-size:11px;color:#99A0AF">Aucune suggestion pour l’instant.</div>'; return; }
+  el.innerHTML=sugg.map(e=>{
+    const qui=escapeHtml(e.prenom||'?'), quand=e.heure?escapeHtml(new Date(e.heure).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})):'';
+    const corps=e.type==='commenter'?('💬 « '+escapeHtml(e.vise||'')+' » — '+escapeHtml(e.texte||'')):e.type==='ajouter'?('➕ après « '+escapeHtml(e.vise||'(début)')+' » : '+escapeHtml(e.texte||'')):('✂ barrer « '+escapeHtml(e.vise||'')+' »');
+    const D=dec[e.id]; const etatTxt=D?(D.etat==='acceptee'?' · accepté':D.etat==='annulee'?' · annulé':D.etat==='lue'?' · lu':D.etat==='ne_s_applique_plus'?' · ne s’applique plus':''):'';
+    const cls=e.type==='barrer'?'barrer':e.type==='ajouter'?'ajouter':'commenter';
+    return `<div class="ff-sugg ${cls}" data-h="${escapeHtml(e.id)}"><div class="qui">${qui} · ${quand}${etatTxt}</div>${corps}<div class="act"><button onclick="feuilleAccepter('${id}','${e.id}')">Accepter</button><button class="no" onclick="feuilleRefuser('${id}','${e.id}')">Annuler</button></div></div>`;
+  }).join('');
+}
+// journal CHRONOLOGIQUE (lecture seule) sous les suggestions
 function _feRenderJournal(id){
   const el=document.getElementById('feuille-journal-'+id); if(!el) return;
-  const M=_feuilleModele[id]||_feModeleVide(), J=M.journal||[], dec=M.decisions||{};  // accept/refuse actifs même en relecture (le verrou ne bloque que l'édition libre)
-  if(!J.length){ el.innerHTML='<div style="font-size:11px;color:var(--text3)">Aucune suggestion pour l’instant.</div>'; return; }
-  const ligne = e=>{
-    const qui=escapeHtml(e.prenom||'?'), quand=e.heure?escapeHtml(new Date(e.heure).toLocaleString('fr-FR')):'';
-    const corps = e.type==='valide' ? '<strong style="color:var(--green)">✓ a validé</strong>'
-      : e.type==='commenter' ? ('💬 « '+escapeHtml(e.vise||'')+' » — '+escapeHtml(e.texte||''))
-      : e.type==='ajouter' ? ('➕ après « '+escapeHtml(e.vise||'(début)')+' » : '+escapeHtml(e.texte||''))
-      : e.type==='barrer' ? ('✂ barrer « '+escapeHtml(e.vise||'')+' »') : escapeHtml(e.type);
-    const D=dec[e.id];
-    const etatTxt = D ? (D.etat==='acceptee'?' · <span style="color:var(--green)">accepté</span>':D.etat==='annulee'?' · <span style="color:var(--text3)">annulé</span>':D.etat==='lue'?' · <span style="color:var(--text3)">lu</span>':D.etat==='ne_s_applique_plus'?' · <span style="color:var(--amber)">ne s’applique plus</span>':'') : '';
-    const actions = (FE_SUGG.has(e.type)) ? `<div style="margin-top:3px;display:flex;gap:6px">
-        <button type="button" onclick="feuilleAccepter('${id}','${e.id}')" style="font-size:10px;padding:2px 8px;border:1px solid var(--green);background:none;color:var(--green);border-radius:4px;cursor:pointer">Accepter</button>
-        <button type="button" onclick="feuilleRefuser('${id}','${e.id}')" style="font-size:10px;padding:2px 8px;border:1px solid var(--border);background:none;color:var(--text2);border-radius:4px;cursor:pointer">Annuler</button>
-      </div>` : '';
-    return `<div style="border-top:1px solid var(--border);padding:5px 0;font-size:11px"><div><span style="color:var(--text3)">${qui} · ${quand}</span>${etatTxt}</div><div>${corps}</div>${actions}</div>`;
-  };
-  el.innerHTML = `<div style="font-size:11px;font-weight:600;color:var(--text2);margin-bottom:2px">Journal de relecture (${J.length})</div>` + J.map(ligne).join('');
+  const M=_feuilleModele[id]||_feModeleVide(), J=M.journal||[];
+  const l=e=>{ const qui=escapeHtml(e.prenom||'?'), quand=e.heure?escapeHtml(new Date(e.heure).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})):'';
+    const quoi=e.type==='valide'?'✓ a validé':e.type==='ouvert'?'a ouvert la relecture':e.type==='ferme'?'a clos la relecture':e.type==='commenter'?('commenter « '+escapeHtml(e.vise||'')+' »'):e.type==='ajouter'?('ajouter « '+escapeHtml(e.texte||'')+' »'):e.type==='barrer'?('barrer « '+escapeHtml(e.vise||'')+' »'):escapeHtml(e.type);
+    return `<div class="j"><b>${qui}</b> · ${quand} · ${quoi}</div>`; };
+  el.innerHTML = `<b>Journal</b> (ajout seul)`+J.map(l).join('');
 }
+// aperçu annoté : étiquettes colorées au début du passage, soulignement des éléments, marques de suggestion,
+// survol croisé (data-h), sélection de mots (écriture) pour poser un élément. Tokenisation par offset de caractère
+// (même séquence que feMots : les suggestions sont ancrées en CARACTÈRES, les éléments en MOTS).
 function _feRenderMots(id){
   const el=document.getElementById('feuille-mots-'+id); if(!el) return;
-  const M=_feuilleModele[id]||_feModeleVide(), W=feMots(M.texte), sel=_feSel[id]||{a:null,b:null};
-  if(!W.length){ el.innerHTML='<span style="color:var(--text3)">(texte vide — écris ci-dessus, puis sélectionne des mots et pose un élément)</span>'; return; }
+  const M=_feuilleModele[id]||_feModeleVide(), txt=M.texte||'', sel=_feSel[id]||{a:null,b:null}, verrou=_feVerrou(id);
+  const toks=[]; let m; const re=/\S+/g; while((m=re.exec(txt))) toks.push({w:m[0], c:m.index});
+  if(!toks.length){ el.innerHTML='<span style="color:#99A0AF">(texte vide — écris dans la zone ci-dessus, puis sélectionne des mots et pose un élément)</span>'; return; }
   const lo=sel.a!=null&&sel.b!=null?Math.min(sel.a,sel.b):sel.a, hi=sel.a!=null&&sel.b!=null?Math.max(sel.a,sel.b):sel.a;
-  el.innerHTML = W.map((w,i)=>{
-    const e=(M.elements||[]).find(x=>x.debut!=null && i>=x.debut && i<=(x.fin!=null?x.fin:x.debut));
-    const inSel = sel.a!=null && i>=lo && i<=hi;
-    const c = e? (_feCol[e.type]||'#888') : null;
-    const style = `cursor:pointer;padding:1px 0;${c?`border-bottom:2px solid ${c};`:''}${inSel?'background:rgba(206,160,60,0.3);border-radius:2px;':''}`;
-    return `<span data-i="${i}" onclick="feuilleMotClic('${id}',${i})" style="${style}">${escapeHtml(w)}</span>`;
+  const sugg=(M.journal||[]).filter(e=>FE_SUGG.has(e.type)&&e.vise);
+  el.innerHTML = toks.map((t,i)=>{
+    const c0=t.c, c1=t.c+t.w.length;
+    const E=(M.elements||[]).find(x=>x.debut!=null && i>=x.debut && i<=(x.fin!=null?x.fin:x.debut));
+    const labs=(M.elements||[]).filter(x=>x.debut===i).map(x=>`<span class="ff-lab" style="background:${_feCol[x.type]||'#888'}" data-h="${x.cle}">${x.type==='Texte curation'?'CURATION':x.type.toUpperCase()}</span>`).join('');
+    const S=verrou?sugg.find(e=>c1>e.a && c0<e.b):null;
+    const keys=[]; if(E) keys.push(E.cle); if(S) keys.push(S.id);
+    const inSel=!verrou && sel.a!=null && i>=lo && i<=hi;
+    const under=E?`box-shadow:inset 0 -2px 0 ${_feCol[E.type]||'#888'};`:'';
+    const cls=['w', inSel?'ff-sel':'', S&&S.type==='barrer'?'ff-m-barrer':'', S&&S.type==='commenter'?'ff-m-comm':''].filter(Boolean).join(' ');
+    const dh=keys.length?` data-h="${escapeHtml(keys.join(' '))}"`:'';
+    const clic=verrou?'':` onclick="feuilleMotClic('${id}',${i})"`;   // écriture : clic pour poser un élément · relecture : glissement natif
+    return labs+`<span class="${cls}" data-c0="${c0}" data-c1="${c1}"${dh}${clic} style="${under}">${escapeHtml(t.w)}</span>`;
   }).join(' ');
 }
+// libellé du champ lien selon le type (lot 5 · point 2 : le lien existe sur les SIX types, déjà enregistré par
+// feuille.js ; un Chiffre avec sa source répond à la suggestion « vérifier la source »). voix off/son : Vidéo seule.
+function _feLibLien(type){ return type==='Vidéo'?'lien vidéo (jamais de fichier)…':type==='Chiffre'?'source du chiffre (lien)…':type==='Photo'?'lien photo…':type==='Citation'?'lien source…':type==='Fiche'?'lien (optionnel)…':'lien source…'; }
 function _feRenderEls(id){
   const el=document.getElementById('feuille-els-'+id); if(!el) return;
-  const M=_feuilleModele[id]||_feModeleVide(), W=feMots(M.texte);
-  if(!(M.elements||[]).length){ el.innerHTML=''; return; }
+  const M=_feuilleModele[id]||_feModeleVide(), W=feMots(M.texte), verrou=_feVerrou(id);
+  if(!(M.elements||[]).length){ el.innerHTML='<div style="font-size:11px;color:#99A0AF">Aucun élément posé.</div>'; return; }
   el.innerHTML = M.elements.map(e=>{
-    const apercu = e.debut!=null ? escapeHtml(W.slice(e.debut,(e.fin!=null?e.fin:e.debut)+1).join(' ').slice(0,60)) : '(non ancré)';
-    const estVideo = e.type==='Vidéo';
-    return `<div style="border:1px solid var(--border);border-left:3px solid ${_feCol[e.type]||'#888'};border-radius:6px;padding:6px 8px;margin-bottom:6px;font-size:11px">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
-        <strong style="color:${_feCol[e.type]||'var(--text2)'}">${e.type}</strong>
-        <span style="color:var(--text3);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">« ${apercu} »</span>
-        <button type="button" onclick="feuilleElementSuppr('${id}','${e.cle}')" title="Retirer" style="border:none;background:none;color:var(--alerte);cursor:pointer;font-size:13px">✕</button>
-      </div>
-      ${estVideo?`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:4px;align-items:center">
-        <input type="url" value="${escapeHtml(e.lien)}" placeholder="lien vidéo (jamais de fichier)…" oninput="feuilleElementChamp('${id}','${e.cle}','lien',this.value)" style="flex:1;min-width:150px;font-size:11px">
-        <label style="display:flex;gap:3px;align-items:center;color:var(--text2)"><input type="checkbox" ${e.voixOff?'checked':''} onchange="feuilleElementChamp('${id}','${e.cle}','voixOff',this.checked)"> voix off</label>
-        <label style="display:flex;gap:3px;align-items:center;color:var(--text2)"><input type="checkbox" ${e.sonBase?'checked':''} onchange="feuilleElementChamp('${id}','${e.cle}','sonBase',this.checked)"> son de base</label>
-      </div>`:''}
-      <input type="text" value="${escapeHtml(e.legende)}" placeholder="légende (optionnel)" oninput="feuilleElementChamp('${id}','${e.cle}','legende',this.value)" style="width:100%;font-size:11px;margin-top:4px">
+    const apercu=e.debut!=null?escapeHtml(W.slice(e.debut,(e.fin!=null?e.fin:e.debut)+1).join(' ').slice(0,46)):'(non ancré)';
+    const estVideo=e.type==='Vidéo', col=_feCol[e.type]||'#888';
+    return `<div class="ff-card" data-h="${e.cle}" style="border-left:3px solid ${col}">
+      <div class="fr"><div class="vign">${estVideo?'vidéo':(e.type==='Chiffre'?'nb':'photo')}</div><div class="meta"><div class="sur"><strong style="color:${col}">${e.type}</strong> · sur « ${apercu} »</div><div class="lg">${e.legende?escapeHtml(e.legende):(estVideo?'vidéo':'')}</div></div>
+        ${verrou?'':`<button type="button" class="ret" onclick="feuilleElementSuppr('${id}','${e.cle}')" title="Retirer">retirer</button>`}</div>
+      ${verrou?'':`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;align-items:center;font-size:11px;color:#5A6072">
+        <input type="url" value="${escapeHtml(e.lien)}" placeholder="${_feLibLien(e.type)}" oninput="feuilleElementChamp('${id}','${e.cle}','lien',this.value)" style="flex:1;min-width:150px">
+        ${estVideo?`<label style="display:flex;gap:3px;align-items:center"><input type="checkbox" ${e.voixOff?'checked':''} onchange="feuilleElementChamp('${id}','${e.cle}','voixOff',this.checked)"> voix off</label>
+        <label style="display:flex;gap:3px;align-items:center"><input type="checkbox" ${e.sonBase?'checked':''} onchange="feuilleElementChamp('${id}','${e.cle}','sonBase',this.checked)"> son de base</label>`:''}</div>`}
+      ${verrou?'':`<input type="text" value="${escapeHtml(e.legende)}" placeholder="légende (optionnel)" oninput="feuilleElementChamp('${id}','${e.cle}','legende',this.value)" style="width:100%;margin-top:6px">`}
     </div>`;
   }).join('');
 }
@@ -7469,14 +7613,30 @@ function feuillePoser(id, type){ const M=_feuilleModele[id]; if(!M) return; cons
   _feMarquerModifie(id); _feRenderMots(id); _feRenderEls(id); }
 function feuilleElementChamp(id, cle, champ, val){ const M=_feuilleModele[id]; const e=M&&(M.elements||[]).find(x=>x.cle===cle); if(!e) return; e[champ]=val; _feMarquerModifie(id); }
 function feuilleElementSuppr(id, cle){ const M=_feuilleModele[id]; if(!M) return; M.elements=(M.elements||[]).filter(x=>x.cle!==cle); _feMarquerModifie(id); _feRenderMots(id); _feRenderEls(id); }
-function feuilleTexteEdit(id){ const ta=_feuilleTA(id), M=_feuilleModele[id]; if(!ta||!M) return; const neuf=ta.value; if(neuf===M.texte) return;
-  const anc=M.texte; M.texte=neuf; feReancrer(M, anc); _feMarquerModifie(id); _feRenderMots(id); _feRenderEls(id); }
+// blur de la zone de saisie : COMMIT du texte (réancrage), SORTIE du mode édition, re-rendu (retour à l'aperçu).
+function feuilleTexteEdit(id){ const M=_feuilleModele[id]; if(!M) return; const ta=_feuilleTA(id);
+  if(ta){ const neuf=ta.value; if(neuf!==M.texte){ const anc=M.texte; M.texte=neuf; feReancrer(M, anc); _feMarquerModifie(id); } }
+  _feEdition[id]=false; renderFeuilleSurface(id); }
+// « Modifier le texte » : la zone de saisie remplace l'aperçu (un seul texte), focus en fin.
+function feuilleModifierTexte(id){ _feEdition[id]=true; renderFeuilleSurface(id); const ta=_feuilleTA(id); if(ta){ ta.focus(); try{ ta.setSelectionRange(ta.value.length, ta.value.length); }catch(e){} } }
+// sélection par GLISSEMENT sur l'aperçu (relecture, comme Google Doc) → plage de CARACTÈRES élargie aux mots
+// entiers (data-c0/c1 posés sur chaque .w). Démarrage/fin sur une étiquette → on remonte au .w le plus proche.
+function _feSelMots(id){
+  const prose=document.getElementById('feuille-mots-'+id); if(!prose) return null;
+  const sel=window.getSelection&&window.getSelection(); if(!sel||sel.rangeCount===0||sel.isCollapsed) return null;
+  const r=sel.getRangeAt(0); if(!prose.contains(r.commonAncestorContainer)) return null;
+  const ws=[]; prose.querySelectorAll('.w').forEach(w=>{ try{ if(r.intersectsNode(w)) ws.push(w); }catch(e){} });
+  if(!ws.length){ const pres=n=>{ let e=n&&(n.nodeType===3?n.parentElement:n); return e&&e.closest?e.closest('.w'):null; }; const a=pres(sel.anchorNode), f=pres(sel.focusNode); if(a) ws.push(a); if(f&&f!==a) ws.push(f); }
+  if(!ws.length) return null;
+  const c0=Math.min(...ws.map(w=>+w.getAttribute('data-c0'))), c1=Math.max(...ws.map(w=>+w.getAttribute('data-c1')));
+  return Number.isFinite(c0)&&Number.isFinite(c1)&&c1>c0 ? { a:c0, b:c1 } : null;
+}
 function feuilleMusique(id, val){ const M=_feuilleModele[id]; if(!M||M.musique===val) return; M.musique=val; _feMarquerModifie(id); }
 // marque modifié : brouillon local (debounce 1 s) + flush Blobs sur inactivité — intègre le texte LIVE du textarea
 function _feMarquerModifie(id){ feuilleBrouillon(id); }
 function feuilleBrouillon(id){
   const st=(_feuilleEtat[id]=_feuilleEtat[id]||{}), M=_feuilleModele[id]; if(!M) return;
-  const ta=_feuilleTA(id), liveTexte = ta? ta.value : M.texte;
+  const ta=_feEdition[id]?_feuilleTA(id):null, liveTexte = ta? ta.value : M.texte;  // ⛔ lire la saisie SEULEMENT en édition
   const draftEnv = JSON.stringify({ musique:M.musique, news:[{ texte:liveTexte, elements:M.elements }] });
   clearTimeout(st.draftT); st.draftT=setTimeout(()=>{ try{ localStorage.setItem(_feuilleCle(id), draftEnv); }catch(e){} }, 1000);
   _feuilleStat(id,'modifié…');
@@ -7486,7 +7646,7 @@ async function feuilleSauver(id){
   const M=_feuilleModele[id]; if(!M) return; const st=(_feuilleEtat[id]=_feuilleEtat[id]||{});
   if(!st.charge){ _feuilleStat(id,'non chargé — sauvegarde désactivée'); return; }  // jamais écrire par-dessus un état non lu
   clearTimeout(st.flushT);
-  const ta=_feuilleTA(id); if(ta && ta.value!==M.texte){ const anc=M.texte; M.texte=ta.value; feReancrer(M, anc); }  // intègre le texte non encore blurré
+  const ta=_feEdition[id]?_feuilleTA(id):null; if(ta && ta.value!==M.texte){ const anc=M.texte; M.texte=ta.value; feReancrer(M, anc); }  // ⛔ texte non blurré SEULEMENT en édition (jamais une saisie périmée)
   const js=_feJSON(id);
   if(st.dernier===js) return;                   // rien de neuf → AUCUNE écriture Blobs
   try{
@@ -7501,7 +7661,7 @@ async function feuilleSauver(id){
 // best-effort, non bloquant ; le brouillon local reste le filet. Débounce only : aucun setInterval.
 function _feuilleFlushTous(){ try{
   Object.keys(_feuilleModele).forEach(id=>{ const st=_feuilleEtat[id], M=_feuilleModele[id]; if(!st||!M||!st.charge) return;  // jamais flusher un état non lu
-    const ta=_feuilleTA(id); if(ta && ta.value!==M.texte){ M.texte=ta.value; }   // best-effort ; pas de reancrer au départ de page
+    const ta=_feEdition[id]?_feuilleTA(id):null; if(ta && ta.value!==M.texte){ M.texte=ta.value; }   // ⛔ saisie SEULEMENT en édition ; best-effort, pas de reancrer au départ de page
     const js=_feJSON(id);
     if(st.dernier!==js){
       fetch('/.netlify/functions/feuille?id='+encodeURIComponent(id),
