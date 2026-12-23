@@ -47,9 +47,9 @@
 .ff-aide b{color:#1e3a5c} .ff-aide .g{display:inline-block;margin-right:14px}
 .ff-annot{display:flex;gap:6px;align-items:center;margin-bottom:14px;padding:7px 10px;background:#FFF7E6;border:1px solid #f0e2bd;border-radius:8px;font-size:12px;color:#8a6410;flex-wrap:wrap}
 .ff-annot .ab{font:inherit;font-size:12px;padding:3px 9px;border-radius:6px;border:1px solid #CDD1DB;background:#fff;color:#1E2230;cursor:pointer} .ff-annot .ab.vl{border-color:#179268;color:#179268}
-.ff-ta{width:100%;min-height:120px;resize:vertical;margin-bottom:10px;font:inherit;font-size:16px;line-height:1.7;padding:10px 12px;border:1px solid #CDD1DB;border-radius:8px;background:#fff;color:#23283a}
+.ff-ta{width:100%;min-height:120px;max-height:60vh;overflow-y:auto;resize:none;margin-bottom:10px;font:inherit;font-size:16px;line-height:1.7;padding:10px 12px;border:1px solid #CDD1DB;border-radius:8px;background:#fff;color:#23283a}  /* lot 6 pt 2 : s'ajuste au contenu (JS _feAutosize), plafond 60vh puis défilement */
 .ff-ta[readonly]{background:#f3f4f7}
-.ff-prose{font-size:16px;line-height:2.1;color:#23283a;margin-bottom:10px}
+.ff-prose{font-size:16px;line-height:2.1;color:#23283a;margin-bottom:10px;white-space:pre-wrap}  /* lot 6 pt 1 : préserve les sauts de ligne de l'auteur */
 .ff-prose .w{cursor:pointer;border-radius:2px;transition:background .1s}
 .ff-lab{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.03em;color:#fff;padding:1px 6px;border-radius:4px;margin-right:4px;vertical-align:2px}
 .ff-sel{background:rgba(206,160,60,.3);border-radius:2px}
@@ -66,6 +66,9 @@
    en sombre à spécificité (0,1,1) ; on repasse au-dessus avec les sélecteurs de type (0,2,1). */
 .ff-win input[type=url],.ff-win input[type=text],.ff-win textarea,.ff-win select{background:#fff;color:#1E2230;border:1px solid #CDD1DB} .ff-win textarea[readonly]{background:#f3f4f7}
 .ff-win input::placeholder,.ff-win textarea::placeholder{color:#9AA0AD}
+/* lot 6 pt 7 : base.css met un bord ROUGE au focus (pensé pour le thème sombre) ; sur la feuille blanche le rouge
+   dit « erreur ». On neutralise DANS .ff-win seulement (0,2,1 > la règle globale 0,1,1), sans toucher base.css. */
+.ff-win input:focus,.ff-win textarea:focus,.ff-win select:focus{border-color:#4A90D9}
 .ff-right{width:330px;flex:none;border-left:1px solid #E4E6EC;padding:18px 16px 40px;background:#fff}
 .ff-right .count{font-size:12px;color:#5A6072;margin-bottom:12px}
 .ff-card{border:1px solid #E4E6EC;border-radius:9px;background:#fff;padding:10px;margin-bottom:10px;box-shadow:0 1px 2px rgba(20,25,40,.04);transition:box-shadow .1s,border-color .1s}
@@ -7299,12 +7302,24 @@ async function saveSeq(id, val) {
 // de la relecture (lot 2) rend la fraîcheur serveur inutile → 30 s = moins d'écritures, chacune à 1 op. Le
 // ramener à 10 s n'échange QUE « plus d'écritures » contre « copie plus fraîche » : à rouvrir avec la mesure.
 const FEUILLE_FLUSH_MS = 30000;
+// Estimateur de durée (lot 6) : UN SEUL chiffre global = mots du texte principal ÷ débit de voix off.
+// 150 mots/min est le point de départ ; David le recalera contre un sujet dont il connaît la durée au montage.
+const FEUILLE_MOTS_PAR_MINUTE = 150;
+function _feNbMots(texte){ return (String(texte||'').match(/\S+/g)||[]).length; }
+function _feDuree(texte){
+  const sec=Math.round(_feNbMots(texte)/FEUILLE_MOTS_PAR_MINUTE*60);
+  if(sec<60) return '~'+sec+' s';
+  const min=Math.floor(sec/60), s=sec%60;
+  return '~'+min+' min'+(s?' '+String(s).padStart(2,'0'):'');
+}
 const _feuilleEtat = {};    // par sujetId : { flushT, draftT, dernier(JSON) }
 const _feuilleModele = {};  // par sujetId : { texte, elements:[], musique }
 const _feSel = {};          // par sujetId : { a, b } indices de mots sélectionnés ; a/b null = rien
 const _feEdition = {};      // par sujetId : true quand la zone de saisie (textarea) est affichée pour « Modifier le texte »
 const _feCol = { 'Fiche':'#378ADD', 'Photo':'#1D9E75', 'Vidéo':'#EF9F27', 'Chiffre':'#7F77DD', 'Citation':'#CEA03C', 'Texte curation':'#8A8A98' };
 function _feuilleTA(id){ return document.getElementById('feuille-ta-'+id); }
+// lot 6 pt 2 : la zone de saisie s'ajuste à son contenu (jamais à retirer) ; plafond 60vh puis défilement.
+function _feAutosize(ta){ if(!ta) return; ta.style.height='auto'; ta.style.height=Math.min(ta.scrollHeight, Math.round(window.innerHeight*0.6))+'px'; }
 function _feuilleStat(id, t){ const e=document.getElementById('feuille-stat-'+id); if(e) e.textContent=t; }
 function _feuilleCle(id){ return 'feuille-draft-'+id; }
 function _feModeleVide(){ return { texte:'', elements:[], musique:'', decisions:{}, journal:[], enRelecture:false }; }
@@ -7515,22 +7530,22 @@ function renderFeuilleSurface(id){
   if(edition){
     // La textarea remplace l'aperçu (un seul texte). Elle n'existe que dans cet état.
     center=`<div class="ff-center">
-      <div class="ff-infobar"><span class="n">${nEl} élément${nEl>1?'s':''}</span><span>· conseil ≤ 5</span></div>
+      <div class="ff-infobar"><span class="n">${nEl} élément${nEl>1?'s':''}</span><span>· ${_feDuree(M.texte)}</span></div>
       <div style="font-size:12px;color:#5A6072;margin-bottom:8px">✎ Modifie le texte — clique ailleurs pour revenir à l'aperçu annoté (les éléments suivent les mots).</div>
-      <textarea id="feuille-ta-${id}" class="ff-ta" placeholder="Écrire le séquencier ici…" oninput="feuilleBrouillon('${id}')" onblur="feuilleTexteEdit('${id}')">${escapeHtml(M.texte)}</textarea>
+      <textarea id="feuille-ta-${id}" class="ff-ta" placeholder="Écrire le séquencier ici…" oninput="_feAutosize(this);feuilleBrouillon('${id}')" onblur="feuilleTexteEdit('${id}')">${escapeHtml(M.texte)}</textarea>
     </div>`;
   } else {
-    const palette=verrou?'':`<div class="ff-pal">`+FEUILLE_PALETTE.map(t=>`<button type="button" onclick="feuillePoser('${id}','${t}')" title="Poser sur les mots sélectionnés dans l'aperçu" style="border:1px solid ${_feCol[t]||'#CDD1DB'};color:#1E2230">+ ${t}</button>`).join('')+`</div>`;
+    const palette=verrou?'':`<div class="ff-pal">`+FEUILLE_PALETTE.map(t=>`<button type="button" onmousedown="event.preventDefault()" onclick="feuillePoser('${id}','${t}')" title="Poser sur le passage sélectionné (glissé ou cliqué) dans l'aperçu" style="border:1px solid ${_feCol[t]||'#CDD1DB'};color:#1E2230">+ ${t}</button>`).join('')+`</div>`;
     const musique=verrou?'':`<div class="ff-musique"><div class="ml">🎵 Musique (lien, global sur tout le film — optionnel)</div><input type="url" id="feuille-mus-${id}" value="${escapeHtml(M.musique)}" placeholder="https://…" oninput="feuilleBrouillon('${id}')" onblur="feuilleMusique('${id}',this.value)"></div>`;
     const modif=verrou?'':`<button type="button" class="ff-modif" onclick="feuilleModifierTexte('${id}')">✎ Modifier le texte</button>`;
     center=`<div class="ff-center">
-      <div class="ff-infobar"><span class="n">${nEl} élément${nEl>1?'s':''}</span><span>· conseil ≤ 5</span></div>
+      <div class="ff-infobar"><span class="n">${nEl} élément${nEl>1?'s':''}</span><span>· ${_feDuree(M.texte)}</span></div>
       ${barreAide}
       <div id="feuille-mots-${id}" class="ff-prose"></div>
       ${modif}${palette}${musique}
     </div>`;
   }
-  const right=`<div class="ff-right"><div class="count">${nEl} élément${nEl>1?'s':''} · conseil ≤ 5</div><div id="feuille-els-${id}"></div></div>`;
+  const right=`<div class="ff-right"><div class="count">${nEl} élément${nEl>1?'s':''} · ${_feDuree(M.texte)}</div><div id="feuille-els-${id}"></div></div>`;
   wrap.innerHTML = suggcol + center + right;
   _feRenderMots(id); _feRenderEls(id); if(verrou){ _feRenderSugg(id); _feRenderJournal(id); }
 }
@@ -7567,7 +7582,11 @@ function _feRenderMots(id){
   if(!toks.length){ el.innerHTML='<span style="color:#99A0AF">(texte vide — écris dans la zone ci-dessus, puis sélectionne des mots et pose un élément)</span>'; return; }
   const lo=sel.a!=null&&sel.b!=null?Math.min(sel.a,sel.b):sel.a, hi=sel.a!=null&&sel.b!=null?Math.max(sel.a,sel.b):sel.a;
   const sugg=(M.journal||[]).filter(e=>FE_SUGG.has(e.type)&&e.vise);
-  el.innerHTML = toks.map((t,i)=>{
+  // ⛔ Point 1 (lot 6) : on RESTITUE le vrai séparateur entre deux mots (le vrai slice du texte), jamais un
+  //    espace forcé — avec white-space:pre-wrap sur .ff-prose, les sauts de ligne s'affichent. La tokenisation
+  //    (/\S+/g) et les positions (i, c0/c1) ne bougent PAS : ancrage, suggestions et reancrage inchangés.
+  let html = escapeHtml(txt.slice(0, toks[0].c));   // texte éventuel avant le 1er mot
+  toks.forEach((t,i)=>{
     const c0=t.c, c1=t.c+t.w.length;
     const E=(M.elements||[]).find(x=>x.debut!=null && i>=x.debut && i<=(x.fin!=null?x.fin:x.debut));
     const labs=(M.elements||[]).filter(x=>x.debut===i).map(x=>`<span class="ff-lab" style="background:${_feCol[x.type]||'#888'}" data-h="${x.cle}">${x.type==='Texte curation'?'CURATION':x.type.toUpperCase()}</span>`).join('');
@@ -7577,9 +7596,12 @@ function _feRenderMots(id){
     const under=E?`box-shadow:inset 0 -2px 0 ${_feCol[E.type]||'#888'};`:'';
     const cls=['w', inSel?'ff-sel':'', S&&S.type==='barrer'?'ff-m-barrer':'', S&&S.type==='commenter'?'ff-m-comm':''].filter(Boolean).join(' ');
     const dh=keys.length?` data-h="${escapeHtml(keys.join(' '))}"`:'';
-    const clic=verrou?'':` onclick="feuilleMotClic('${id}',${i})"`;   // écriture : clic pour poser un élément · relecture : glissement natif
-    return labs+`<span class="${cls}" data-c0="${c0}" data-c1="${c1}"${dh}${clic} style="${under}">${escapeHtml(t.w)}</span>`;
-  }).join(' ');
+    const clic=verrou?'':` onclick="feuilleMotClic('${id}',${i})"`;   // écriture : clic OU glissement pour poser · relecture : glissement natif
+    html += labs+`<span class="${cls}" data-i="${i}" data-c0="${c0}" data-c1="${c1}"${dh}${clic} style="${under}">${escapeHtml(t.w)}</span>`;
+    const next = i+1<toks.length ? toks[i+1].c : txt.length;
+    html += escapeHtml(txt.slice(c1, next));   // séparateur RÉEL (espace, saut de ligne, etc.)
+  });
+  el.innerHTML = html;
 }
 // libellé du champ lien selon le type (lot 5 · point 2 : le lien existe sur les SIX types, déjà enregistré par
 // feuille.js ; un Chiffre avec sa source répond à la suggestion « vérifier la source »). voix off/son : Vidéo seule.
@@ -7605,11 +7627,16 @@ function _feRenderEls(id){
 // sélection aimantée aux mots : 1er clic = départ, 2e clic = fin de plage, clic suivant = nouveau départ
 function feuilleMotClic(id, i){ const sel=(_feSel[id]=_feSel[id]||{a:null,b:null});
   if(sel.a==null || sel.b!=null){ sel.a=i; sel.b=null; } else { sel.b=i; } _feRenderMots(id); }
-function feuillePoser(id, type){ const M=_feuilleModele[id]; if(!M) return; const sel=_feSel[id]||{a:null,b:null};
-  if(sel.a==null){ _feuilleStat(id,'sélectionne d’abord un ou plusieurs mots'); return; }
-  const b0=sel.b==null?sel.a:sel.b, a=Math.min(sel.a,b0), b=Math.max(sel.a,b0);
+function feuillePoser(id, type){ const M=_feuilleModele[id]; if(!M) return;
+  // lot 6 pt 8 : le GLISSEMENT (comme pour le chef) pose aussi en écriture ; sinon on retombe sur le clic (_feSel).
+  let a, b; const drag=_feSelMotsIdx(id);
+  if(drag){ a=drag.a; b=drag.b; }
+  else { const sel=_feSel[id]||{a:null,b:null};
+    if(sel.a==null){ _feuilleStat(id,'sélectionne un passage : glisse sur l’aperçu, ou clique un/plusieurs mots'); return; }
+    const b0=sel.b==null?sel.a:sel.b; a=Math.min(sel.a,b0); b=Math.max(sel.a,b0); }
   M.elements.push({ cle:feCleNeuve('e'), type, debut:a, fin:b, lien:'', voixOff:false, sonBase:false, legende:'' });
   M.elements.sort((x,y)=>(x.debut??0)-(y.debut??0)); _feSel[id]={a:null,b:null};
+  try{ const s=window.getSelection&&window.getSelection(); if(s) s.removeAllRanges(); }catch(e){}   // vide la sélection posée
   _feMarquerModifie(id); _feRenderMots(id); _feRenderEls(id); }
 function feuilleElementChamp(id, cle, champ, val){ const M=_feuilleModele[id]; const e=M&&(M.elements||[]).find(x=>x.cle===cle); if(!e) return; e[champ]=val; _feMarquerModifie(id); }
 function feuilleElementSuppr(id, cle){ const M=_feuilleModele[id]; if(!M) return; M.elements=(M.elements||[]).filter(x=>x.cle!==cle); _feMarquerModifie(id); _feRenderMots(id); _feRenderEls(id); }
@@ -7618,18 +7645,26 @@ function feuilleTexteEdit(id){ const M=_feuilleModele[id]; if(!M) return; const 
   if(ta){ const neuf=ta.value; if(neuf!==M.texte){ const anc=M.texte; M.texte=neuf; feReancrer(M, anc); _feMarquerModifie(id); } }
   _feEdition[id]=false; renderFeuilleSurface(id); }
 // « Modifier le texte » : la zone de saisie remplace l'aperçu (un seul texte), focus en fin.
-function feuilleModifierTexte(id){ _feEdition[id]=true; renderFeuilleSurface(id); const ta=_feuilleTA(id); if(ta){ ta.focus(); try{ ta.setSelectionRange(ta.value.length, ta.value.length); }catch(e){} } }
+function feuilleModifierTexte(id){ _feEdition[id]=true; renderFeuilleSurface(id); const ta=_feuilleTA(id); if(ta){ _feAutosize(ta); ta.focus(); try{ ta.setSelectionRange(ta.value.length, ta.value.length); }catch(e){} } }
 // sélection par GLISSEMENT sur l'aperçu (relecture, comme Google Doc) → plage de CARACTÈRES élargie aux mots
 // entiers (data-c0/c1 posés sur chaque .w). Démarrage/fin sur une étiquette → on remonte au .w le plus proche.
-function _feSelMots(id){
+function _feSelW(id){
   const prose=document.getElementById('feuille-mots-'+id); if(!prose) return null;
   const sel=window.getSelection&&window.getSelection(); if(!sel||sel.rangeCount===0||sel.isCollapsed) return null;
   const r=sel.getRangeAt(0); if(!prose.contains(r.commonAncestorContainer)) return null;
   const ws=[]; prose.querySelectorAll('.w').forEach(w=>{ try{ if(r.intersectsNode(w)) ws.push(w); }catch(e){} });
   if(!ws.length){ const pres=n=>{ let e=n&&(n.nodeType===3?n.parentElement:n); return e&&e.closest?e.closest('.w'):null; }; const a=pres(sel.anchorNode), f=pres(sel.focusNode); if(a) ws.push(a); if(f&&f!==a) ws.push(f); }
-  if(!ws.length) return null;
+  return ws.length?ws:null;
+}
+// relecture : plage de CARACTÈRES (data-c0/c1), élargie aux mots entiers.
+function _feSelMots(id){ const ws=_feSelW(id); if(!ws) return null;
   const c0=Math.min(...ws.map(w=>+w.getAttribute('data-c0'))), c1=Math.max(...ws.map(w=>+w.getAttribute('data-c1')));
   return Number.isFinite(c0)&&Number.isFinite(c1)&&c1>c0 ? { a:c0, b:c1 } : null;
+}
+// écriture (lot 6 pt 8) : plage d'INDICES de mots (data-i), pour poser un élément par glissement.
+function _feSelMotsIdx(id){ const ws=_feSelW(id); if(!ws) return null;
+  const idx=ws.map(w=>+w.getAttribute('data-i')).filter(n=>Number.isFinite(n)); if(!idx.length) return null;
+  return { a:Math.min(...idx), b:Math.max(...idx) };
 }
 function feuilleMusique(id, val){ const M=_feuilleModele[id]; if(!M||M.musique===val) return; M.musique=val; _feMarquerModifie(id); }
 // marque modifié : brouillon local (debounce 1 s) + flush Blobs sur inactivité — intègre le texte LIVE du textarea
