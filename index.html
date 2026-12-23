@@ -19,15 +19,26 @@
 
 /* ─── Lot 5 — FENÊTRE Séquencier (plein écran, surface CLAIRE ; choix David : lisibilité type Google Docs).
    L'app HAVANA reste sombre ; cette fenêtre est claire. Classes préfixées ff- (aucune collision). ─── */
+/* lot 7 : la fenêtre se rebranche sur la DA HAVANA (css/base.css). Accents = variables de marque ; là où un accent
+   porte du PETIT TEXTE ou un aplat à texte blanc sur la feuille CLAIRE, on l'assombrit localement — DÉRIVÉ de la
+   variable (color-mix … black), jamais un hex inventé, pour que la marque se propage. La feuille reste blanche
+   (décision David) et ses gris (#CDD1DB #E4E6EC #F7F8FA #5A6072 #1E2230 …) sont le papier : inchangés. */
+/* jetons d'accent assombris, DÉRIVÉS de base.css. Sur .ff-win ET .ff-ovl : le dialogue « Envoyer aux chefs » est
+   un overlay ajouté au body (hors .ff-win), il doit voir ces variables aussi, sinon son bouton perd son fond. */
+.ff-win,.ff-ovl{
+  --ff-blue:color-mix(in srgb,var(--blue) 80%,black);    /* bleu d'action assombri 20 % : texte blanc 13px / petit texte bleu lisibles sur blanc */
+  --ff-green:color-mix(in srgb,var(--green) 74%,black);  /* vert de validation assombri 26 % : petit texte vert lisible sur blanc */
+  --ff-red:color-mix(in srgb,var(--alerte) 86%,black)}   /* rouge assombri 14 % : « retirer » 10px */
 .ff-win{position:fixed;inset:0;z-index:10050;background:#F4F5F7;display:flex;flex-direction:column;color:#1E2230;font-family:var(--font)}
-.ff-topbar{display:flex;align-items:center;gap:12px;padding:10px 16px;background:#171C2B;color:#E7E9F0;border-bottom:1px solid #2A3042}
-.ff-topbar .ff-titre{font-weight:600;font-size:15px;color:#fff} .ff-topbar .ff-etat{font-size:12px;color:#A7ACBD} .ff-topbar .ff-sp{flex:1}
-.ff-tbtn{font:inherit;font-size:13px;padding:6px 12px;border-radius:7px;border:1px solid #2A3042;background:#222a3d;color:#E7E9F0;cursor:pointer;white-space:nowrap}
-.ff-tbtn.rouge{border-color:#6a2435;color:#ff9bb0;background:rgba(214,59,92,.14)} .ff-tbtn.valider{background:#179268;border-color:#179268;color:#fff}
+/* NIVEAU 2 — le bandeau recolle la fenêtre au reste de l'app : fond var(--bg), code du sujet en var(--red) comme partout. */
+.ff-topbar{display:flex;align-items:center;gap:12px;padding:10px 16px;background:var(--bg);color:var(--text);border-bottom:1px solid var(--border2)}
+.ff-topbar .ff-titre{font-weight:600;font-size:15px;color:var(--red)} .ff-topbar .ff-etat{font-size:12px;color:var(--text2)} .ff-topbar .ff-sp{flex:1}
+.ff-tbtn{font:inherit;font-size:13px;padding:6px 12px;border-radius:7px;border:1px solid var(--border2);background:var(--bg4);color:var(--text);cursor:pointer;white-space:nowrap}
+.ff-tbtn.rouge{border-color:var(--alerte);color:var(--alerte);background:var(--alerte-dim)} .ff-tbtn.valider{background:var(--green);border-color:var(--green);color:#fff}
 .ff-bandeau{display:flex;align-items:center;gap:10px;padding:9px 16px;font-size:13px}
 .ff-bandeau .ff-sp{flex:1} .ff-bandeau .pt{width:9px;height:9px;border-radius:50%}
-.ff-bandeau.rouge{background:#FBE9ED;border-bottom:1px solid #f1c6d0;color:#a3203c} .ff-bandeau.rouge .pt{background:#D63B5C}
-.ff-bandeau.vert{background:#E4F5EE;border-bottom:1px solid #bfe6d6;color:#0f6b4b} .ff-bandeau.vert .pt{background:#179268}
+.ff-bandeau.rouge{background:var(--alerte-dim);border-bottom:1px solid color-mix(in srgb,var(--alerte) 40%,white);color:color-mix(in srgb,var(--alerte) 66%,black)} .ff-bandeau.rouge .pt{background:var(--alerte)}
+.ff-bandeau.vert{background:var(--green-dim);border-bottom:1px solid color-mix(in srgb,var(--green) 40%,white);color:color-mix(in srgb,var(--green) 55%,black)} .ff-bandeau.vert .pt{background:var(--green)}
 .ff-bandeau .bb{font-size:12px;padding:4px 10px;border-radius:6px;border:1px solid currentColor;cursor:pointer;background:transparent;color:inherit}
 .ff-body{flex:1;display:flex;justify-content:center;min-height:0;overflow:auto}  /* groupe de colonnes CENTRÉ : le vide des grands écrans se répartit des deux côtés */
 .ff-suggcol{width:330px;flex:none;border-right:1px solid #E4E6EC;background:#fff;padding:16px 14px 40px;overflow:auto}
@@ -35,26 +46,26 @@
 .ff-legend{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;font-size:11px;color:#5A6072}
 .ff-legend span{display:inline-flex;align-items:center;gap:4px} .ff-legend i{width:9px;height:9px;border-radius:2px;display:inline-block}
 .ff-sugg{position:relative;border:1px solid #E4E6EC;border-left:3px solid #CDD1DB;border-radius:7px;background:#F7F8FA;padding:8px 10px;margin-bottom:12px;font-size:12px;transition:box-shadow .1s,border-color .1s}
-.ff-sugg.barrer{border-left-color:#D63B5C} .ff-sugg.ajouter{border-left-color:#179268} .ff-sugg.commenter{border-left-color:#B98D22}
+.ff-sugg.barrer{border-left-color:var(--alerte)} .ff-sugg.ajouter{border-left-color:var(--green)} .ff-sugg.commenter{border-left-color:var(--amber)}
 .ff-sugg .qui{color:#99A0AF;font-size:11px;margin-bottom:2px}
 .ff-sugg .act{margin-top:6px;display:flex;gap:6px}
-.ff-sugg .act button{font-size:10px;padding:2px 9px;border-radius:4px;border:1px solid #179268;background:none;color:#179268;cursor:pointer}
+.ff-sugg .act button{font-size:10px;padding:2px 9px;border-radius:4px;border:1px solid var(--ff-green);background:none;color:var(--ff-green);cursor:pointer}
 .ff-sugg .act .no{border-color:#CDD1DB;color:#5A6072}
 .ff-journal{margin-top:10px;border-top:1px solid #E4E6EC;padding-top:10px;font-size:11px;color:#5A6072} .ff-journal .j{padding:2px 0} .ff-journal b{color:#1E2230}
 .ff-center{flex:0 1 760px;min-width:0;padding:22px 26px;max-width:760px}  /* largeur de lecture plafonnée à 760 (NE PAS grandir au-delà) ; peut rétrécir sur petit écran */
-.ff-infobar{display:flex;gap:14px;align-items:center;margin-bottom:12px;color:#5A6072;font-size:12px} .ff-infobar .n{color:#179268;font-weight:600}
-.ff-aide{margin-bottom:16px;padding:10px 12px;background:#EEF4FB;border:1px solid #d7e5f4;border-radius:8px;font-size:12px;color:#2c4a68;line-height:1.7}
-.ff-aide b{color:#1e3a5c} .ff-aide .g{display:inline-block;margin-right:14px}
-.ff-annot{display:flex;gap:6px;align-items:center;margin-bottom:14px;padding:7px 10px;background:#FFF7E6;border:1px solid #f0e2bd;border-radius:8px;font-size:12px;color:#8a6410;flex-wrap:wrap}
-.ff-annot .ab{font:inherit;font-size:12px;padding:3px 9px;border-radius:6px;border:1px solid #CDD1DB;background:#fff;color:#1E2230;cursor:pointer} .ff-annot .ab.vl{border-color:#179268;color:#179268}
+.ff-infobar{display:flex;gap:14px;align-items:center;margin-bottom:12px;color:#5A6072;font-size:12px} .ff-infobar .n{color:var(--ff-green);font-weight:600}
+.ff-aide{margin-bottom:16px;padding:10px 12px;background:var(--blue-dim);border:1px solid color-mix(in srgb,var(--blue) 32%,white);border-radius:8px;font-size:12px;color:color-mix(in srgb,var(--blue) 58%,black);line-height:1.7}
+.ff-aide b{color:color-mix(in srgb,var(--blue) 66%,black)} .ff-aide .g{display:inline-block;margin-right:14px}
+.ff-annot{display:flex;gap:6px;align-items:center;margin-bottom:14px;padding:7px 10px;background:var(--amber-dim);border:1px solid color-mix(in srgb,var(--amber) 40%,white);border-radius:8px;font-size:12px;color:color-mix(in srgb,var(--amber) 52%,black);flex-wrap:wrap}
+.ff-annot .ab{font:inherit;font-size:12px;padding:3px 9px;border-radius:6px;border:1px solid #CDD1DB;background:#fff;color:#1E2230;cursor:pointer} .ff-annot .ab.vl{border-color:var(--ff-green);color:var(--ff-green)}
 .ff-ta{width:100%;min-height:120px;max-height:60vh;overflow-y:auto;resize:none;margin-bottom:10px;font:inherit;font-size:16px;line-height:1.7;padding:10px 12px;border:1px solid #CDD1DB;border-radius:8px;background:#fff;color:#23283a}  /* lot 6 pt 2 : s'ajuste au contenu (JS _feAutosize), plafond 60vh puis défilement */
 .ff-ta[readonly]{background:#f3f4f7}
 .ff-prose{font-size:16px;line-height:2.1;color:#23283a;margin-bottom:10px;white-space:pre-wrap}  /* lot 6 pt 1 : préserve les sauts de ligne de l'auteur */
 .ff-prose .w{cursor:pointer;border-radius:2px;transition:background .1s}
 .ff-lab{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.03em;color:#fff;padding:1px 6px;border-radius:4px;margin-right:4px;vertical-align:2px}
 .ff-sel{background:rgba(206,160,60,.3);border-radius:2px}
-.ff-m-barrer{text-decoration:line-through;text-decoration-color:#D63B5C;color:#9a5464}
-.ff-m-comm{box-shadow:inset 0 -2px 0 #B98D22;background:rgba(185,141,34,.1)}
+.ff-m-barrer{text-decoration:line-through;text-decoration-color:var(--alerte);color:color-mix(in srgb,var(--alerte) 58%,black)}
+.ff-m-comm{box-shadow:inset 0 -2px 0 var(--amber);background:var(--amber-dim)}
 .ff-hot{background:#fff3cf !important;box-shadow:0 0 0 2px #f0d98a !important;border-radius:3px}
 .ff-sugg.ff-hot,.ff-card.ff-hot{background:#fff9e8 !important;border-color:#e9cf7d !important}
 .ff-pal{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 12px}
@@ -68,7 +79,7 @@
 .ff-win input::placeholder,.ff-win textarea::placeholder{color:#9AA0AD}
 /* lot 6 pt 7 : base.css met un bord ROUGE au focus (pensé pour le thème sombre) ; sur la feuille blanche le rouge
    dit « erreur ». On neutralise DANS .ff-win seulement (0,2,1 > la règle globale 0,1,1), sans toucher base.css. */
-.ff-win input:focus,.ff-win textarea:focus,.ff-win select:focus{border-color:#4A90D9}
+.ff-win input:focus,.ff-win textarea:focus,.ff-win select:focus{border-color:var(--blue)}
 .ff-right{width:330px;flex:none;border-left:1px solid #E4E6EC;padding:18px 16px 40px;background:#fff}
 .ff-right .count{font-size:12px;color:#5A6072;margin-bottom:12px}
 .ff-card{border:1px solid #E4E6EC;border-radius:9px;background:#fff;padding:10px;margin-bottom:10px;box-shadow:0 1px 2px rgba(20,25,40,.04);transition:box-shadow .1s,border-color .1s}
@@ -76,12 +87,12 @@
 .ff-card .vign{width:60px;height:40px;border-radius:5px;background:linear-gradient(135deg,#e9ebf0,#dcdfe7);flex:none;display:flex;align-items:center;justify-content:center;color:#99A0AF;font-size:9px}
 .ff-card .meta{flex:1;min-width:0} .ff-card .sur{font-size:12px;color:#1E2230} .ff-card .lg{font-size:11px;color:#5A6072;margin-top:2px}
 .ff-card input{font:inherit;font-size:11px;padding:4px 7px;border:1px solid #CDD1DB;border-radius:5px;background:#fff;color:#1E2230}
-.ff-card .ret{font-size:10px;color:#D63B5C;background:none;border:none;cursor:pointer;padding:0;margin-top:6px}
+.ff-card .ret{font-size:10px;color:var(--ff-red);background:none;border:none;cursor:pointer;padding:0;margin-top:6px}
 .ff-ovl{position:fixed;inset:0;z-index:10060;background:rgba(14,16,24,.45);display:flex;align-items:center;justify-content:center}
 .ff-dlg{width:460px;max-width:92%;background:#fff;border-radius:12px;box-shadow:0 24px 70px rgba(0,0,0,.4);padding:20px;color:#1E2230}
 .ff-dlg h3{margin:0 0 4px;font-size:16px} .ff-dlg p{font-size:13px;color:#5A6072;margin:6px 0} .ff-dlg ul{font-size:13px;margin:8px 0;padding-left:18px;color:#1E2230}
 .ff-dlg .row{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
-.ff-dlg .b{font:inherit;font-size:13px;padding:8px 14px;border-radius:8px;border:1px solid #CDD1DB;background:#fff;color:#1E2230;cursor:pointer} .ff-dlg .b.primaire{background:#2F7FD1;border-color:#2F7FD1;color:#fff}
+.ff-dlg .b{font:inherit;font-size:13px;padding:8px 14px;border-radius:8px;border:1px solid #CDD1DB;background:#fff;color:#1E2230;cursor:pointer} .ff-dlg .b.primaire{background:var(--ff-blue);border-color:var(--ff-blue);color:#fff}
 @media(max-width:1000px){ .ff-suggcol,.ff-right{width:260px} .ff-center{padding:16px} }
 </style>
 <script
@@ -7568,8 +7579,8 @@ function renderFeuilleSurface(id){
     ? `<div class="ff-annot">🔒 Texte verrouillé — GLISSE pour sélectionner un passage dans le texte ci-dessous, puis : <button class="ab" onclick="feuilleSuggerer('${id}','barrer')">Barrer</button><button class="ab" onclick="feuilleSuggerer('${id}','ajouter')">Ajouter</button><button class="ab" onclick="feuilleSuggerer('${id}','commenter')">Commenter</button><button class="ab vl" onclick="feuilleSuggerer('${id}','valide')">✓ Je valide</button> <span>· les médias restent libres</span></div>`
     : `<div class="ff-aide"><span class="g"><b>⊙ Poser un élément</b> : sélectionne des mots dans l'aperçu, puis clique un type.</span><span class="g"><b>⊙ Modifier le texte</b> : le bouton ci-dessous ; les éléments suivent les mots.</span><span class="g"><b>⊙ Chiffre</b> : sélectionne un nombre, puis Chiffre.</span></div>`;
   const suggcol=verrou?`<div class="ff-suggcol">
-      <div class="ff-shead"><b>Suggestions des chefs (${feEnAttente(M.journal,M.decisions).length})</b><button onclick="feuilleToutAccepter('${id}')" style="font:inherit;font-size:11px;padding:3px 9px;border-radius:6px;border:1px solid #2F7FD1;background:none;color:#2F7FD1;cursor:pointer">Tout accepter</button></div>
-      <div class="ff-legend"><span><i style="background:#D63B5C"></i>barrer</span><span><i style="background:#179268"></i>ajouter</span><span><i style="background:#B98D22"></i>commenter</span></div>
+      <div class="ff-shead"><b>Suggestions des chefs (${feEnAttente(M.journal,M.decisions).length})</b><button onclick="feuilleToutAccepter('${id}')" style="font:inherit;font-size:11px;padding:3px 9px;border-radius:6px;border:1px solid var(--ff-blue);background:none;color:var(--ff-blue);cursor:pointer">Tout accepter</button></div>
+      <div class="ff-legend"><span><i style="background:var(--alerte)"></i>barrer</span><span><i style="background:var(--green)"></i>ajouter</span><span><i style="background:var(--amber)"></i>commenter</span></div>
       <div style="font-size:11px;color:#99A0AF;margin-bottom:10px">Survole une suggestion : son passage s'allume dans le texte.</div>
       <div id="feuille-sugg-${id}"></div>
       <div id="feuille-journal-${id}" class="ff-journal"></div>
