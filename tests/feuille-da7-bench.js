@@ -3,6 +3,7 @@
 //   #1 (mordant) : NIVEAU 2 — .ff-topbar fond = var(--bg) ; .ff-titre = var(--red) (le code du sujet rouge, comme partout).
 //   #2 (mordant) : aucun hex d'accent écrit en dur ne subsiste dans le bloc .ff-* (tout dérive des variables).
 //   #3           : le piège — l'aplat bleu d'action (--ff-blue, color-mix) rend PLUS SOMBRE que var(--blue) brut.
+//   #4 (mordant) : repli — chaque jeton a une valeur fixe (navigateurs sans color-mix) PUIS une version @supports dérivée des variables.
 
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
@@ -20,13 +21,20 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
 // somme des canaux, en gérant rgb()/rgba() (0-255) ET color(srgb a b c) (flottants 0-1).
 const sum = (s) => { const m = (s.match(/[\d.]+/g) || []).slice(0, 3).map(Number); const t = m.reduce((a, b) => a + b, 0); return /srgb/.test(s) ? t * 255 : t; };
 
-// ── #2 : source — le bloc .ff-* ne contient AUCUN accent de la liste écrit en dur ──
+// ── #2 : source — TOUTE la zone CSS de la fenêtre (règles .ff-* ET lignes de jetons --ff-*, repli compris)
+//    ne contient AUCUN accent de la liste écrit en dur. On scanne toute ligne contenant « ff- » (donc aussi les
+//    « --ff-blue:… » indentés qui échappaient à /^\.ff-/). Les replis fixes ne sont PAS des accents de la liste.
 (() => {
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  const bloc = html.split('\n').filter(l => /^\.ff-/.test(l)).join('\n');
+  const style = (html.match(/<style>([\s\S]*?)<\/style>/) || [, ''])[1];
+  const zone = style.split('\n').filter(l => /ff-/.test(l));
   const accents = ['#2F7FD1', '#4A90D9', '#D63B5C', '#179268', '#B98D22', '#171C2B', '#2A3042', '#222a3d', '#E7E9F0'];
-  const restants = accents.filter(a => bloc.includes(a));
-  ok('⛔ #2 aucun accent en dur dans le bloc .ff-* (tout dérive de base.css) [restants=' + JSON.stringify(restants) + ']', restants.length === 0);
+  const restants = accents.filter(a => zone.some(l => l.includes(a)));
+  ok('⛔ #2 aucun accent en dur dans la zone CSS de la fenêtre, jetons compris [restants=' + JSON.stringify(restants) + ']', restants.length === 0);
+  // ── #4 : le mécanisme de repli existe — valeur fixe pour les navigateurs sans color-mix, puis @supports qui dérive. ──
+  const repli = zone.some(l => /--ff-blue:\s*#[0-9A-Fa-f]{6}/.test(l));
+  const supp = /@supports\s*\(color:color-mix/.test(style) && zone.some(l => /--ff-blue:\s*color-mix\(in srgb,var\(--blue\)/.test(l));
+  ok('⛔ #4 repli color-mix : --ff-blue a une valeur fixe (repli) PUIS une version @supports dérivée de var(--blue) [repli=' + repli + ' supports=' + supp + ']', repli === true && supp === true);
 })();
 
 (async () => {

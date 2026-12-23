@@ -23,12 +23,27 @@
    porte du PETIT TEXTE ou un aplat à texte blanc sur la feuille CLAIRE, on l'assombrit localement — DÉRIVÉ de la
    variable (color-mix … black), jamais un hex inventé, pour que la marque se propage. La feuille reste blanche
    (décision David) et ses gris (#CDD1DB #E4E6EC #F7F8FA #5A6072 #1E2230 …) sont le papier : inchangés. */
-/* jetons d'accent assombris, DÉRIVÉS de base.css. Sur .ff-win ET .ff-ovl : le dialogue « Envoyer aux chefs » est
-   un overlay ajouté au body (hors .ff-win), il doit voir ces variables aussi, sinon son bouton perd son fond. */
-.ff-win,.ff-ovl{
-  --ff-blue:color-mix(in srgb,var(--blue) 80%,black);    /* bleu d'action assombri 20 % : texte blanc 13px / petit texte bleu lisibles sur blanc */
-  --ff-green:color-mix(in srgb,var(--green) 74%,black);  /* vert de validation assombri 26 % : petit texte vert lisible sur blanc */
-  --ff-red:color-mix(in srgb,var(--alerte) 86%,black)}   /* rouge assombri 14 % : « retirer » 10px */
+/* Jetons d'accent de la fenêtre, sur .ff-win ET .ff-ovl (le dialogue « Envoyer aux chefs » est un overlay ajouté au
+   body, hors .ff-win, il doit les voir aussi — sinon son bouton perd son fond).
+   REPLI D'ABORD : valeurs fixes, pour les navigateurs SANS color-mix (ex. vieux Safari des Mac de montage gelés).
+   ⛔ On NE peut PAS « déclarer deux fois » une custom property (color-mix y est stockée comme tokens opaques et
+   écrase le repli, puis var() casse à l'usage → fond transparent). Le mécanisme correct est @supports : le bloc
+   ci-dessous n'est lu QUE si color-mix est supporté, et il écrase alors par les versions DÉRIVÉES des variables
+   de marque (propagation). Les -ff-blue/green/red fixes = le mélange sRGB canal×poids des valeurs base.css
+   actuelles (noir = 0), donc identiques à ce que color-mix produit aujourd'hui. Les autres = couleurs d'origine. */
+.ff-win,.ff-ovl{ /* REPLI (sans color-mix) */
+  --ff-blue:#2C6EB1;--ff-green:#157557;--ff-red:#C6313C;
+  --ff-rouge-bd:#f1c6d0;--ff-rouge-tx:#a3203c;--ff-vert-bd:#bfe6d6;--ff-vert-tx:#0f6b4b;
+  --ff-bleu-bd:#d7e5f4;--ff-bleu-tx:#2c4a68;--ff-bleu-tx2:#1e3a5c;--ff-ambre-bd:#f0e2bd;--ff-ambre-tx:#8a6410;--ff-strk:#9a5464}
+@supports (color:color-mix(in srgb,red,blue)){ .ff-win,.ff-ovl{ /* color-mix supporté : tout dérive de base.css */
+  --ff-blue:color-mix(in srgb,var(--blue) 80%,black);    /* bleu d'action assombri 20 % */
+  --ff-green:color-mix(in srgb,var(--green) 74%,black);  /* vert de validation assombri 26 % */
+  --ff-red:color-mix(in srgb,var(--alerte) 86%,black);   /* rouge assombri 14 % */
+  --ff-rouge-bd:color-mix(in srgb,var(--alerte) 40%,white);--ff-rouge-tx:color-mix(in srgb,var(--alerte) 66%,black);
+  --ff-vert-bd:color-mix(in srgb,var(--green) 40%,white);--ff-vert-tx:color-mix(in srgb,var(--green) 55%,black);
+  --ff-bleu-bd:color-mix(in srgb,var(--blue) 32%,white);--ff-bleu-tx:color-mix(in srgb,var(--blue) 58%,black);--ff-bleu-tx2:color-mix(in srgb,var(--blue) 66%,black);
+  --ff-ambre-bd:color-mix(in srgb,var(--amber) 40%,white);--ff-ambre-tx:color-mix(in srgb,var(--amber) 52%,black);
+  --ff-strk:color-mix(in srgb,var(--alerte) 58%,black)}}
 .ff-win{position:fixed;inset:0;z-index:10050;background:#F4F5F7;display:flex;flex-direction:column;color:#1E2230;font-family:var(--font)}
 /* NIVEAU 2 — le bandeau recolle la fenêtre au reste de l'app : fond var(--bg), code du sujet en var(--red) comme partout. */
 .ff-topbar{display:flex;align-items:center;gap:12px;padding:10px 16px;background:var(--bg);color:var(--text);border-bottom:1px solid var(--border2)}
@@ -37,8 +52,8 @@
 .ff-tbtn.rouge{border-color:var(--alerte);color:var(--alerte);background:var(--alerte-dim)} .ff-tbtn.valider{background:var(--green);border-color:var(--green);color:#fff}
 .ff-bandeau{display:flex;align-items:center;gap:10px;padding:9px 16px;font-size:13px}
 .ff-bandeau .ff-sp{flex:1} .ff-bandeau .pt{width:9px;height:9px;border-radius:50%}
-.ff-bandeau.rouge{background:var(--alerte-dim);border-bottom:1px solid color-mix(in srgb,var(--alerte) 40%,white);color:color-mix(in srgb,var(--alerte) 66%,black)} .ff-bandeau.rouge .pt{background:var(--alerte)}
-.ff-bandeau.vert{background:var(--green-dim);border-bottom:1px solid color-mix(in srgb,var(--green) 40%,white);color:color-mix(in srgb,var(--green) 55%,black)} .ff-bandeau.vert .pt{background:var(--green)}
+.ff-bandeau.rouge{background:var(--alerte-dim);border-bottom:1px solid var(--ff-rouge-bd);color:var(--ff-rouge-tx)} .ff-bandeau.rouge .pt{background:var(--alerte)}
+.ff-bandeau.vert{background:var(--green-dim);border-bottom:1px solid var(--ff-vert-bd);color:var(--ff-vert-tx)} .ff-bandeau.vert .pt{background:var(--green)}
 .ff-bandeau .bb{font-size:12px;padding:4px 10px;border-radius:6px;border:1px solid currentColor;cursor:pointer;background:transparent;color:inherit}
 .ff-body{flex:1;display:flex;justify-content:center;min-height:0;overflow:auto}  /* groupe de colonnes CENTRÉ : le vide des grands écrans se répartit des deux côtés */
 .ff-suggcol{width:330px;flex:none;border-right:1px solid #E4E6EC;background:#fff;padding:16px 14px 40px;overflow:auto}
@@ -54,9 +69,9 @@
 .ff-journal{margin-top:10px;border-top:1px solid #E4E6EC;padding-top:10px;font-size:11px;color:#5A6072} .ff-journal .j{padding:2px 0} .ff-journal b{color:#1E2230}
 .ff-center{flex:0 1 760px;min-width:0;padding:22px 26px;max-width:760px}  /* largeur de lecture plafonnée à 760 (NE PAS grandir au-delà) ; peut rétrécir sur petit écran */
 .ff-infobar{display:flex;gap:14px;align-items:center;margin-bottom:12px;color:#5A6072;font-size:12px} .ff-infobar .n{color:var(--ff-green);font-weight:600}
-.ff-aide{margin-bottom:16px;padding:10px 12px;background:var(--blue-dim);border:1px solid color-mix(in srgb,var(--blue) 32%,white);border-radius:8px;font-size:12px;color:color-mix(in srgb,var(--blue) 58%,black);line-height:1.7}
-.ff-aide b{color:color-mix(in srgb,var(--blue) 66%,black)} .ff-aide .g{display:inline-block;margin-right:14px}
-.ff-annot{display:flex;gap:6px;align-items:center;margin-bottom:14px;padding:7px 10px;background:var(--amber-dim);border:1px solid color-mix(in srgb,var(--amber) 40%,white);border-radius:8px;font-size:12px;color:color-mix(in srgb,var(--amber) 52%,black);flex-wrap:wrap}
+.ff-aide{margin-bottom:16px;padding:10px 12px;background:var(--blue-dim);border:1px solid var(--ff-bleu-bd);border-radius:8px;font-size:12px;color:var(--ff-bleu-tx);line-height:1.7}
+.ff-aide b{color:var(--ff-bleu-tx2)} .ff-aide .g{display:inline-block;margin-right:14px}
+.ff-annot{display:flex;gap:6px;align-items:center;margin-bottom:14px;padding:7px 10px;background:var(--amber-dim);border:1px solid var(--ff-ambre-bd);border-radius:8px;font-size:12px;color:var(--ff-ambre-tx);flex-wrap:wrap}
 .ff-annot .ab{font:inherit;font-size:12px;padding:3px 9px;border-radius:6px;border:1px solid #CDD1DB;background:#fff;color:#1E2230;cursor:pointer} .ff-annot .ab.vl{border-color:var(--ff-green);color:var(--ff-green)}
 .ff-ta{width:100%;min-height:120px;max-height:60vh;overflow-y:auto;resize:none;margin-bottom:10px;font:inherit;font-size:16px;line-height:1.7;padding:10px 12px;border:1px solid #CDD1DB;border-radius:8px;background:#fff;color:#23283a}  /* lot 6 pt 2 : s'ajuste au contenu (JS _feAutosize), plafond 60vh puis défilement */
 .ff-ta[readonly]{background:#f3f4f7}
@@ -64,7 +79,7 @@
 .ff-prose .w{cursor:pointer;border-radius:2px;transition:background .1s}
 .ff-lab{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.03em;color:#fff;padding:1px 6px;border-radius:4px;margin-right:4px;vertical-align:2px}
 .ff-sel{background:rgba(206,160,60,.3);border-radius:2px}
-.ff-m-barrer{text-decoration:line-through;text-decoration-color:var(--alerte);color:color-mix(in srgb,var(--alerte) 58%,black)}
+.ff-m-barrer{text-decoration:line-through;text-decoration-color:var(--alerte);color:var(--ff-strk)}
 .ff-m-comm{box-shadow:inset 0 -2px 0 var(--amber);background:var(--amber-dim)}
 .ff-hot{background:#fff3cf !important;box-shadow:0 0 0 2px #f0d98a !important;border-radius:3px}
 .ff-sugg.ff-hot,.ff-card.ff-hot{background:#fff9e8 !important;border-color:#e9cf7d !important}
