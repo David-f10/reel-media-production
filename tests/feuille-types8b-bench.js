@@ -5,6 +5,7 @@
 //   #2 (mordant) : numérotation PAR TYPE dans l'ordre du texte — « Photo 1 », « Photo 2 », « Vidéo 1 ».
 //   #3 (mordant) : champ lien SEULEMENT pour Vidéo/Photo ; plus AUCUNE case « voix off » / « son de base ».
 //   #4           : les régimes (Voix off / Son d'origine) sont posables (dans la palette).
+//   #5 (mordant) : migration d'une ancienne feuille — Chiffre/Citation → « Texte curation » ; Fiche → « Étiquette d'accroche ».
 
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
@@ -59,6 +60,10 @@ const ID = 'babababababababababababababab8b0';
       out.pasDeCase = !/voix off|son de base/i.test(els.textContent);
       // #4 : palette rend un bouton pour un régime
       out.boutonRegime = /\+ Voix off/.test(sf.innerHTML);
+      // #5 : migration des types RETIRÉS d'une ancienne feuille (décision David).
+      const mig = _feModeleDepuis({ news: [{ texte: 'a b c', elements: [
+        { type: 'Chiffre', debut: 0, fin: 0 }, { type: 'Citation', debut: 1, fin: 1 }, { type: 'Fiche', debut: 2, fin: 2 } ] }] });
+      out.migre = mig.elements.map(e => e.type);
       return out;
     }, ID);
 
@@ -66,6 +71,7 @@ const ID = 'babababababababababababababab8b0';
     ok('⛔ #2 numérotation par type dans l\'ordre du texte [' + JSON.stringify(r.n) + ']', r.numOk === true);
     ok('⛔ #3 lien SEULEMENT Vidéo/Photo + plus aucune case voix off/son [photo=' + r.lienPhoto + ' vidéo=' + r.lienVideo + ' accroche=' + r.lienAccroche + ' pasCase=' + r.pasDeCase + ']', r.lienPhoto === true && r.lienVideo === true && r.lienAccroche === false && r.pasDeCase === true);
     ok('#4 les régimes sont posables (bouton de palette « + Voix off »)', r.boutonRegime === true);
+    ok('⛔ #5 migration : Chiffre/Citation → « Texte curation », Fiche → « Étiquette d\'accroche » [' + JSON.stringify(r.migre) + ']', r.migre[0] === 'Texte curation' && r.migre[1] === 'Texte curation' && r.migre[2] === "Étiquette d'accroche");
     console.log('\n' + (fails ? '\x1b[31m' + fails + ' FAIL' : '\x1b[32mTOUT VERT') + '\x1b[0m');
   } catch (e) { console.error('ERREUR BANC :', e && e.stack || e); fails++; }
   finally { await page.context().close(); srv.close(); await browser.close(); }

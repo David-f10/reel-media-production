@@ -7414,7 +7414,7 @@ function _feModeleVide(){ return { texte:'', elements:[], musique:'', decisions:
 function _feModeleDepuis(f){ const n0=(f&&f.news&&f.news[0])||{};
   return { texte:String(n0.texte||''), musique:String((f&&f.musique)||''),
     decisions:(f&&typeof f.decisions==='object'&&f.decisions)||{}, journal:[], enRelecture:false,
-    elements:(Array.isArray(n0.elements)?n0.elements:[]).map(e=>({ cle:e.cle||feCleNeuve('e'), type:FEUILLE_PALETTE.includes(e.type)?e.type:"Étiquette d'accroche",   // lot 8b : types retirés (Fiche/Chiffre/Citation) → accroche
+    elements:(Array.isArray(n0.elements)?n0.elements:[]).map(e=>({ cle:e.cle||feCleNeuve('e'), type:FEUILLE_PALETTE.includes(e.type)?e.type:(FE_MIGRE[e.type]||"Étiquette d'accroche"),   // lot 8b : types retirés → migration (Chiffre/Citation→curation, Fiche→accroche)
       debut:Number.isInteger(e.debut)?e.debut:null, fin:Number.isInteger(e.fin)?e.fin:null, lien:String(e.lien||''), legende:String(e.legende||'') })) }; }
 // enveloppe sauvegardée = doc (texte, elements, musique, DÉCISIONS du journaliste). Le journal vit à part (ajout seul serveur).
 function _feEnveloppe(id){ const M=_feuilleModele[id]||_feModeleVide(); return { musique:M.musique, decisions:M.decisions||{}, news:[{ texte:M.texte, elements:M.elements }] }; }
@@ -7807,6 +7807,9 @@ window.addEventListener('visibilitychange', ()=>{ if(document.hidden) _feuilleFl
 // QUE les ancres d'éléments (elements[].debut/fin), pas de dit/orange/passages → plus simple que la référence.
 // Citations et chiffres sont relus depuis le texte (guillemets / mot), donc suivent le texte sans remap d'indices.
 const FEUILLE_PALETTE = ["Étiquette d'accroche", 'Photo', 'Vidéo', 'Facecam', 'Texte curation', 'Voix off', "Son d'origine"];
+// lot 8b (correctif) : migration des types RETIRÉS d'une ancienne feuille (décision David).
+// Chiffre / Citation portaient du contenu → « Texte curation ». Fiche garde sa conversion en accroche.
+const FE_MIGRE = { 'Chiffre':'Texte curation', 'Citation':'Texte curation', 'Fiche':"Étiquette d'accroche" };
 const feMots = t => String(t || '').trim() ? String(t).trim().split(/\s+/) : [];
 let _feCle = 0;
 const feCleNeuve = p => p + '_' + Date.now().toString(36) + '_' + (++_feCle);
