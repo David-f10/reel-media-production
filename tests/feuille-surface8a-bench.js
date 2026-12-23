@@ -5,6 +5,9 @@
 //   #3 (mordant): le calque dessine un SOULIGNÉ de la couleur du type pour un passage d'élément, AUCUNE étiquette en ligne.
 //   #4 (mordant): poser sur la sélection du texte (selectionStart/End) → élément aux bons indices de mots.
 //   #5          : taper (feuilleEditInput) met à jour M.texte ET réancre l'élément (insertion d'un mot avant → +1).
+//   #6 (mordant): ALIGNEMENT — le point de rupture unique. .ff-ed et .ff-bg partagent les propriétés de retour à la
+//                 ligne ET ont le MÊME scrollHeight (coupent les lignes au même endroit). Mutation « .ff-win .ff-ed{
+//                 font-size:15px} » → les deux se décalent → cette garde rougit.
 //   Le modèle reste du TEXTE BRUT : textarea.value === M.texte.
 
 const { chromium } = require('playwright');
@@ -72,6 +75,22 @@ const ID = 'ffffffffffffffffffffffffffffff8a';
       const M = _feuilleModele[ID];
       out.texteBrut = M.texte === 'ZZZ ' + TXT;
       out.reancre = M.elements[0].debut === 1 && M.elements[0].fin === 2;
+
+      // #6 : ALIGNEMENT — le POINT DE RUPTURE de la route calque. .ff-ed et .ff-bg DOIVENT partager toutes les
+      // propriétés qui gouvernent le retour à la ligne, ET couper les lignes au même endroit (scrollHeight identique).
+      // Texte de plusieurs paragraphes qui revient à la ligne (pas trois mots), sinon un écart de métrique passe inaperçu.
+      const PARA = s => (s + ' ').repeat(4);
+      const PARAS = PARA('Le rapport annuel a été publié ce matin devant les représentants réunis en séance pour une présentation des résultats')
+        + '\n\n' + PARA('Trois mille dossiers ont été examinés cette année selon les organisateurs qui saluent un record pour la profession')
+        + '\n\n' + PARA('Au total sept cent mille personnes sont concernées par la mesure qui entrera en vigueur dès le mois prochain partout');
+      _feuilleModele[ID] = { texte: PARAS, elements: [], musique: '', decisions: {}, journal: [], enRelecture: false };
+      renderFeuilleSurface(ID);
+      const edC = getComputedStyle(ed()), bgC = getComputedStyle(bg());
+      const PROPS = ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'wordSpacing', 'whiteSpace',
+        'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderRightWidth',
+        'borderBottomWidth', 'borderLeftWidth', 'textIndent', 'boxSizing', 'width'];
+      out.alignDiffs = PROPS.filter(p => edC[p] !== bgC[p]).map(p => p + ':' + edC[p] + '≠' + bgC[p]);
+      out.edSH = ed().scrollHeight; out.bgSH = bg().scrollHeight;
       return out;
     }, ID);
 
@@ -80,6 +99,7 @@ const ID = 'ffffffffffffffffffffffffffffff8a';
     ok('⛔ #3 calque : souligné d\'élément + AUCUNE étiquette en ligne + texte = source', r.souligne === true && r.pasEtiquette === true && r.calqueTexte === true);
     ok('⛔ #4 poser sur la sélection (selectionStart/End) → élément posé [idx=' + JSON.stringify(r.idx) + ']', r.poseOk === true);
     ok('⛔ #5 taper réancre l\'élément (0..1 → 1..2) et M.texte = texte brut [brut=' + r.texteBrut + ' reancre=' + r.reancre + ']', r.texteBrut === true && r.reancre === true);
+    ok('⛔ #6 ALIGNEMENT : .ff-ed et .ff-bg partagent les propriétés de retour à la ligne ET coupent les lignes au même endroit (scrollHeight) [ed=' + r.edSH + ' bg=' + r.bgSH + ' diffs=' + JSON.stringify(r.alignDiffs) + ']', r.alignDiffs.length === 0 && r.edSH > 0 && r.edSH === r.bgSH);
     console.log('\n' + (fails ? '\x1b[31m' + fails + ' FAIL' : '\x1b[32mTOUT VERT') + '\x1b[0m');
   } catch (e) { console.error('ERREUR BANC :', e && e.stack || e); fails++; }
   finally { await page.context().close(); srv.close(); await browser.close(); }
