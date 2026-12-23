@@ -46,13 +46,18 @@ const ID = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
       // mouseout nettoie
       if (carte) carte.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
       const resteHot = win ? win.querySelectorAll('.ff-hot').length : -1;
+      // Point 2 : l'élément e1 est une FICHE (non-vidéo) → sa carte expose quand même une case lien (url),
+      // mais PAS voix off / son de base (réservés à la Vidéo).
+      const lienNonVideo = !!(carte && carte.querySelector('input[type="url"]'));
+      const sansVoixOff = !(carte && /voix off/.test(carte.textContent || ''));
       fermerFenetreFeuille();
       const apresFermeture = !!document.getElementById('feuille-fenetre');
-      return { existe: !!win, carte: !!carte, auTexte: !!auTexte, hotCarte, hotTexte, resteHot, apresFermeture };
+      return { existe: !!win, carte: !!carte, auTexte: !!auTexte, hotCarte, hotTexte, resteHot, apresFermeture, lienNonVideo, sansVoixOff };
     }, ID);
     ok('⛔ #1 ouvrir → fenêtre créée + élément rendu (carte droite + passage dans le texte)', r.existe && r.carte && r.auTexte);
     ok('⛔ #2 survol croisé : la carte ET son passage s\'allument (data-h partagé) [carte=' + r.hotCarte + ' texte=' + r.hotTexte + ']', r.hotCarte && r.hotTexte);
     ok('#2 mouseout nettoie le survol [reste=' + r.resteHot + ']', r.resteHot === 0);
+    ok('⛔ #4 (point 2) élément non-vidéo (Fiche) → case lien présente, SANS voix off/son [lien=' + r.lienNonVideo + ' sansVoixOff=' + r.sansVoixOff + ']', r.lienNonVideo === true && r.sansVoixOff === true);
     ok('⛔ #3 Fermer → modale retirée (aucune fuite)', r.apresFermeture === false);
     console.log('\n' + (fails ? '\x1b[31m' + fails + ' FAIL' : '\x1b[32mTOUT VERT') + '\x1b[0m');
   } catch (e) { console.error('ERREUR BANC :', e && e.stack || e); fails++; }

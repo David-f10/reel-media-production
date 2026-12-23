@@ -35,22 +35,28 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
       _feuilleEtat['V'] = { charge: true };
       _feuilleModele['V'] = { texte: 'le chat noir dort', elements: [], musique: '', decisions: {}, journal: [], enRelecture: true };
       renderFeuilleSurface('V');
-      const taOuv = document.getElementById('feuille-ta-V');
+      // RELECTURE : le texte n'est pas librement modifiable → AUCUNE zone de saisie éditable dans la surface
+      // (verrou navigateur). L'aperçu annoté est présent (le chef y GLISSE pour sélectionner).
       const o = {
-        readonlyOuvert: !!(taOuv && taOuv.readOnly),
+        pasDeSaisieOuvert: !sf.querySelector('.ff-ta'),
+        proseOuvert: !!sf.querySelector('.ff-prose'),
         paletteGelee: !/\+ Fiche/.test(sf.innerHTML),
         annotationPresente: /Barrer/.test(sf.innerHTML) && /Je valide/.test(sf.innerHTML),
       };
+      // ÉCRITURE : un seul texte (aperçu) + « Modifier le texte » ; pas de saisie par défaut ; l'édition donne une zone ÉDITABLE.
       _feuilleModele['V'].enRelecture = false;
       renderFeuilleSurface('V');
-      const taFerme = document.getElementById('feuille-ta-V');
-      o.editableFerme = !!(taFerme && !taFerme.readOnly);
+      o.modifPresent = /Modifier le texte/.test(sf.innerHTML);
       o.paletteRevient = /\+ Fiche/.test(sf.innerHTML);
+      o.pasDeSaisieDefaut = !sf.querySelector('.ff-ta');
+      feuilleModifierTexte('V');
+      const taEdit = document.getElementById('feuille-ta-V');
+      o.editableApresModif = !!(taEdit && !taEdit.readOnly);
       return o;
     });
-    ok('⛔ #1 relecture ouverte → zone de prose readonly (verrouillée) [' + r.readonlyOuvert + ']', r.readonlyOuvert === true);
+    ok('⛔ #1 relecture ouverte → AUCUNE zone de saisie éditable (texte verrouillé) + aperçu présent [saisie=' + (!r.pasDeSaisieOuvert) + ']', r.pasDeSaisieOuvert === true && r.proseOuvert === true);
     ok('#2 relecture ouverte → palette d\'écriture gelée + annotation chef présente', r.paletteGelee && r.annotationPresente);
-    ok('⛔ #3 relecture fermée → zone de prose éditable (non readonly) [' + r.editableFerme + ']', r.editableFerme === true && r.paletteRevient === true);
+    ok('⛔ #3 écriture → « Modifier le texte » + palette, pas de saisie par défaut, et l\'édition donne une zone ÉDITABLE [editable=' + r.editableApresModif + ']', r.modifPresent && r.paletteRevient && r.pasDeSaisieDefaut && r.editableApresModif);
 
     // #4 : ACCEPTER PENDANT LA RELECTURE — le verrou gèle l'édition libre mais PAS l'acceptation.
     // Accepter « barrer chat » doit changer le texte ('le chat noir dort' → 'le noir dort') ET réancrer
@@ -63,12 +69,12 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
         journal: [{ id: 'j1', type: 'barrer', zone: 'news', a: 3, b: 7, vise: 'chat', avant: 'le ', apres: ' noir' }], enRelecture: true };
       renderFeuilleSurface('W');
       feuilleAccepter('W', 'j1');
-      const M = _feuilleModele['W'], ta = document.getElementById('feuille-ta-W');
-      return { texte: M.texte, debut: M.elements[0].debut, etat: (M.decisions['j1'] || {}).etat, readonly: !!(ta && ta.readOnly) };
+      const M = _feuilleModele['W'];
+      return { texte: M.texte, debut: M.elements[0].debut, etat: (M.decisions['j1'] || {}).etat, pasDeSaisie: !sf.querySelector('.ff-ta') };
     });
     ok('⛔ #4 accepter PENDANT la relecture → le texte change [' + w.texte + ']', w.texte === 'le noir dort' && w.etat === 'acceptee');
     ok('⛔ #4 les ancres suivent (élément « noir » : mot 2 → mot 1) [' + w.debut + ']', w.debut === 1);
-    ok('#4 la prose reste verrouillée (édition libre) pendant l\'acceptation [readonly=' + w.readonly + ']', w.readonly === true);
+    ok('#4 la prose reste verrouillée (aucune zone de saisie éditable) pendant l\'acceptation', w.pasDeSaisie === true);
 
     console.log('\n' + (fails ? '\x1b[31m' + fails + ' FAIL' : '\x1b[32mTOUT VERT') + '\x1b[0m');
   } catch (e) { console.error('ERREUR BANC :', e && e.stack || e); fails++; }
