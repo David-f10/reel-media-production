@@ -7324,7 +7324,25 @@ async function feuilleSuggerer(id, type){
     const r=await fetch('/.netlify/functions/feuille?id='+encodeURIComponent(id)+'&action=journal',
       {method:'POST', headers:_hdrsMembre(), body:JSON.stringify(payload)});
     const d=await r.json().catch(()=>({}));
-    if(r.ok && d.ok){ await feuilleChargerJournal(id); renderFeuilleSurface(id); }
+    if(r.ok && d.ok){
+      await feuilleChargerJournal(id); renderFeuilleSurface(id);
+      const s=sujets.find(x=>x.id===id);
+      if(type==='valide'){
+        // ⛔ Lot 3 : « Je valide » du chef VAUT Validation Édito — AUCUN second mécanisme : on appelle le toggle
+        // EXISTANT toggleValidationSeq(id,'RM'). Le popup Brand-sans-contact N'EST JAMAIS court-circuité (le
+        // toggle l'ouvre et s'arrête). On ne (re)valide que si ce n'est pas déjà fait (jamais de dé-validation).
+        if(s && !s.validationRM) try{ toggleValidationSeq(id,'RM'); }catch(e){}
+      } else if(FE_SUGG.has(type) && s && s.journaliste && s.journaliste!==currentUser?.nom){
+        // Lot 3 : correction → PUSH EXISTANT (createNotif → notify.js). Type 'commentaire' DÉJÀ dans le select
+        // Notion (aucune option à créer, aucun changement de notify.js). Zéro interrogation. média de la donnée
+        // (le banc statique mv-affichage exige un média à CHAQUE createNotif). Dans un lot avecLotNotifs (garde-fou notif-lot).
+        try{ avecLotNotifs(async () => {
+          await createNotif('commentaire', id, s.code, s.titre, s.journaliste, currentUser?.nom||'',
+            `${currentUser?.nom||'Un chef'} a laissé une correction sur le séquencier — ${s.code}`, s.média);
+          loadNotifs();
+        }).catch(()=>{}); }catch(e){}
+      }
+    }
     else _feuilleStat(id, (d&&d.error)||'suggestion refusée');
   }catch(e){ _feuilleStat(id,'suggestion impossible'); }
 }
