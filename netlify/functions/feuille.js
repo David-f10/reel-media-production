@@ -30,6 +30,36 @@ const idxOuNull = (v) => Number.isInteger(v) && v >= 0 && v <= 100000 ? v : null
 const normId = (s) => String(s || '').replace(/-/g, '').toLowerCase();
 const idOk = (s) => /^[0-9a-f]{32}$/.test(normId(s));
 
+// ── Lot 2 — RELECTURE. Journal EN AJOUT SEUL : une entrée = une clé Blobs (feuille/<id>/j/<ts>_<rand>),
+// jamais mutée ni supprimée (deux chefs qui annotent ne s'écrasent pas). L'AUTEUR est estampillé SERVEUR
+// depuis le compte authentifié (jamais le corps). État « en relecture » DÉRIVÉ du dernier marqueur ouvert/ferme
+// (aucun stockage séparé → la lecture du doc reste 1 get). Le VERROU de texte est CÔTÉ NAVIGATEUR (cf. index.html).
+const JOURNAL_TYPES = new Set(['barrer', 'ajouter', 'commenter', 'valide']);   // (ouvert/ferme passent par action=relecture)
+const JSUG = new Set(['barrer', 'ajouter', 'commenter']);
+const MAX_VISE = 2000, MAX_CTX = 40, MAX_DEC = 3000;
+const DEC_ETATS = new Set(['acceptee', 'annulee', 'lue', 'ne_s_applique_plus']);
+const rnd6 = () => Math.random().toString(16).slice(2, 8) + Math.random().toString(16).slice(2, 6);
+// Clé de journal MONOTONE : <ts>_<seq>_<rnd>. Le compteur _seq (par instance) garantit l'ordre d'INSERTION
+// même quand deux entrées tombent dans la même milliseconde (sinon le tri par <ts>_<rnd> est non déterministe
+// et « ouvert/ferme » peut s'inverser). _rnd garde la clé unique entre instances à froid. L'ordre dérive donc
+// de la séquence, jamais du hasard.
+let _seq = 0;
+const jcle = (id) => 'feuille/' + normId(id) + '/j/' + String(Date.now()).padStart(15, '0') + '_' + String(_seq++).padStart(9, '0') + '_' + rnd6();
+// lecture du journal : list + N get (NON périodique : à l'ouverture et au push, jamais en boucle). Pas sur le chemin de sauvegarde.
+async function journalDe(store, id) {
+  const res = await store.list({ prefix: 'feuille/' + normId(id) + '/j/' });
+  const keys = (res && res.blobs ? res.blobs.map(b => b.key) : []).sort();
+  const J = []; for (const k of keys) { const e = await store.get(k, { type: 'json' }); if (e) J.push(e); } return J;
+}
+const enRelectureDe = (J) => { const m = (J || []).filter(e => e.type === 'ouvert' || e.type === 'ferme').pop(); return !!m && m.type === 'ouvert'; };
+// décisions du JOURNALISTE (acceptée/annulée/lue/ne s'applique plus), gardées AVEC le doc (sa couche à lui).
+function normDecisions(d) {
+  const o = (d && typeof d === 'object') ? d : {}; const out = {}; let n = 0;
+  for (const k of Object.keys(o)) { if (n++ >= MAX_DEC) break; const v = o[k] || {}; if (!DEC_ETATS.has(v.etat)) continue;
+    out[String(k).slice(0, 64)] = { etat: v.etat, ...(v.avant != null ? { avant: str(v.avant, MAX_TEXTE) } : {}), ...(v.apres != null ? { apres: str(v.apres, MAX_TEXTE) } : {}) }; }
+  return out;
+}
+
 // Compteur d'opérations Blobs (mesure 1a) : n'ajoute aucun appel, il compte ceux de la fonction.
 function compteur(store) {
   const ops = { get: 0, set: 0, list: 0, delete: 0 };
@@ -72,6 +102,7 @@ function normaliserFeuille(f, id) {
     intro: str(src.intro, MAX_BLOC),
     fin: str(src.fin, MAX_BLOC),
     musique: str(src.musique, MAX_LIEN),          // 1b : lien musique GLOBAL (optionnel) sur tout le film
+    decisions: normDecisions(src.decisions),       // lot 2 : décisions du journaliste (acceptée/annulée/lue)
     news: [{ texte: str(n0.texte, MAX_TEXTE), elements: els }],
   };
 }
@@ -85,7 +116,7 @@ exports.handler = async (event) => {
   };
   if (event.httpMethod === 'OPTIONS') return { statusCode: 200, headers, body: '' };
   const method = event.httpMethod;
-  if (method !== 'GET' && method !== 'PUT') {
+  if (method !== 'GET' && method !== 'PUT' && method !== 'POST') {
     return { statusCode: 405, headers, body: JSON.stringify({ ok: false, error: 'Method not allowed' }) };
   }
 
@@ -94,12 +125,12 @@ exports.handler = async (event) => {
     return { statusCode: 400, headers, body: JSON.stringify({ ok: false, error: 'Séquencier inconnu (id)' }) };
   }
 
-  // Corps (PUT) : taille bornée AVANT parse (anti-charge).
+  // Corps (PUT/POST) : taille bornée AVANT parse (anti-charge).
   let body = {};
-  if (method === 'PUT') {
+  if (method === 'PUT' || method === 'POST') {
     const raw = event.body || '';
     if (raw.length > MAX_FEUILLE) {
-      return { statusCode: 413, headers, body: JSON.stringify({ ok: false, error: 'Séquencier trop lourd' }) };
+      return { statusCode: 413, headers, body: JSON.stringify({ ok: false, error: 'Charge trop lourde' }) };
     }
     try { body = JSON.parse(raw || '{}'); }
     catch { return { statusCode: 400, headers, body: JSON.stringify({ ok: false, error: 'JSON invalide' }) }; }
@@ -111,6 +142,10 @@ exports.handler = async (event) => {
     return { statusCode: 401, headers, body: JSON.stringify({ ok: false, error: 'Authentification requise' }) };
   }
   // ⛔ Un membre en accès 'Externe' ne voit JAMAIS un séquencier. Garde mordante (ne pas retirer).
+  // CHOIX DE CALENDRIER, pas un principe : on finalise et on teste la feuille pour l'ÉQUIPE avant de l'ouvrir
+  // aux CLIENTS. Quand ce sera le cas, on N'ASSOUPLIT PAS cette garde : on écrit une fonction de lane client à
+  // côté (modèle : sequencier-doc.js + valider-sequencier-client.js), en LECTURE SEULE — un client relit et
+  // valide, il n'annote pas et n'écrit jamais dans le texte. Les deux lanes de HAVANA restent séparées.
   if (az.user.acces === 'Externe') {
     return { statusCode: 403, headers, body: JSON.stringify({ ok: false, error: 'Accès restreint : séquencier non visible' }) };
   }
@@ -120,19 +155,50 @@ exports.handler = async (event) => {
   catch (e) { return { statusCode: 500, headers, body: JSON.stringify({ ok: false, step: 'store', error: e.message }) }; }
 
   const cle = 'feuille/' + normId(id);
+  const action = (event.queryStringParameters && event.queryStringParameters.action) || '';
+  const veutJournal = !!(event.queryStringParameters && event.queryStringParameters.journal);
+  const ok200 = (obj) => ({ statusCode: 200, headers, body: JSON.stringify({ ok: true, ...obj, _ops: store.ops }) });
+  const err = (code, msg) => ({ statusCode: code, headers, body: JSON.stringify({ ok: false, error: msg, _ops: store.ops }) });
   try {
+    // ── GET ?journal=1 : journal (list + N get, NON périodique) + état en-relecture dérivé ──
+    if (method === 'GET' && veutJournal) {
+      const J = await journalDe(store, id);
+      return ok200({ journal: J, enRelecture: enRelectureDe(J) });
+    }
+    // ── GET : charge le doc. 1 get ; JAMAIS de list() ──
     if (method === 'GET') {
       // ⚠️ PERTE DE DONNÉES : une lecture qui ÉCHOUE ne doit JAMAIS être présentée comme « feuille absente ».
       // Sinon l'UI croit à une feuille vide et la sauvegarde suivante ÉCRASE le séquencier réel encore en base.
-      // On laisse donc le throw remonter au catch extérieur → 500 ok:false (distinct de ok:true feuille:null).
-      // store.get renvoie null UNIQUEMENT quand la clé est réellement absente (première ouverture). 1 get ; JAMAIS de list().
+      // On laisse le throw remonter au catch extérieur → 500 ok:false (distinct de ok:true feuille:null).
+      // store.get renvoie null UNIQUEMENT quand la clé est réellement absente (première ouverture).
       const feuille = await store.get(cle, { type: 'json' });
-      return { statusCode: 200, headers, body: JSON.stringify({ ok: true, feuille: feuille || null, _ops: store.ops }) };
+      return ok200({ feuille: feuille || null });
     }
-    // PUT : écriture CIBLÉE unique (1 set, aucun read-before-write → aucun get).
-    const feuille = normaliserFeuille(body.feuille, id);
-    await store.setJSON(cle, feuille);
-    return { statusCode: 200, headers, body: JSON.stringify({ ok: true, _ops: store.ops }) };
+    // ── POST ?action=relecture : marqueur ouvert/ferme (ajout seul, 1 set, auteur SERVEUR) ──
+    if (method === 'POST' && action === 'relecture') {
+      const E = { id: Date.now().toString(36) + rnd6(), type: body && body.ouvrir === true ? 'ouvert' : 'ferme', prenom: az.user.nom || '', heure: new Date().toISOString() };
+      await store.setJSON(jcle(id), E);
+      return ok200({ entree: E });
+    }
+    // ── POST ?action=journal : une suggestion/validation (ajout seul, 1 set, auteur SERVEUR) ──
+    if (method === 'POST' && action === 'journal') {
+      const t = body && body.type;
+      if (!JOURNAL_TYPES.has(t)) return err(400, 'type de suggestion inconnu');
+      // ⛔ prénom = compte authentifié, JAMAIS le corps (intégrité : on ne signe pas à la place d'un autre).
+      const E = { id: Date.now().toString(36) + rnd6(), type: t, prenom: az.user.nom || '', heure: new Date().toISOString() };
+      if (JSUG.has(t)) { E.zone = 'news'; E.a = Math.max(0, +(body.a) || 0); E.b = Math.max(0, +(body.b) || 0);
+        E.vise = str(body.vise, MAX_VISE); E.avant = str(body.avant, MAX_CTX); E.apres = str(body.apres, MAX_CTX); }
+      if (t === 'ajouter' || t === 'commenter') { E.texte = str(body.texte, MAX_TEXTE); if (!E.texte.trim()) return err(400, 'texte vide'); }
+      await store.setJSON(jcle(id), E);
+      return ok200({ entree: E });
+    }
+    // ── PUT : sauvegarde du doc. Écriture CIBLÉE unique (1 set, aucun read-before-write → aucun get) ──
+    if (method === 'PUT') {
+      const feuille = normaliserFeuille(body.feuille, id);
+      await store.setJSON(cle, feuille);
+      return ok200({});
+    }
+    return err(404, 'route inconnue');
   } catch (e) {
     return { statusCode: 500, headers, body: JSON.stringify({ ok: false, step: 'blobs', error: e.message, _ops: store.ops }) };
   }
