@@ -87,6 +87,12 @@
 .ff-bg{position:absolute;inset:0;z-index:1;color:#23283a;pointer-events:none;overflow:hidden}
 .ff-bg .w{border-radius:2px}
 .ff-bg .vide{color:#99A0AF}
+/* lot 8c : calque de MARQUES absolues au-dessus (positions mesurées sur le calque texte, n'affecte donc PAS le flux
+   ni l'alignement). Régimes = trait vertical en MARGE (sans libellé en ligne). Étiquettes = chips (bascule journaliste). */
+.ff-marks{position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden}
+.ff-trait{position:absolute;width:3px;border-radius:2px}
+.ff-tag{position:absolute;font-size:9px;font-weight:700;letter-spacing:.03em;color:#fff;padding:0 5px;border-radius:3px;transform:translateY(-72%);white-space:nowrap;line-height:1.6}
+.ff-bascule{font:inherit;font-size:11px;padding:3px 10px;border:1px solid #CDD1DB;border-radius:6px;background:#fff;color:#5A6072;cursor:pointer}
 .ff-lab{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.03em;color:#fff;padding:1px 6px;border-radius:4px;margin-right:4px;vertical-align:2px}
 .ff-sel{background:rgba(206,160,60,.3);border-radius:2px}
 .ff-m-barrer{text-decoration:line-through;text-decoration-color:var(--alerte);color:var(--ff-strk)}
@@ -7368,12 +7374,34 @@ function _feuilleTA(id){ return document.getElementById('feuille-ta-'+id); }
 function _feAutosize(ta){ if(!ta) return; ta.style.height='auto'; ta.style.height=Math.max(ta.scrollHeight, 360)+'px'; }
 // infobar : nombre d'éléments + durée estimée (lot 6, validée). Recalculée en place à chaque frappe, sans re-render global.
 function _feInfobarHTML(id){ const M=_feuilleModele[id]||_feModeleVide(), n=(M.elements||[]).length; return `<span class="n">${n} élément${n>1?'s':''}</span><span>· ${_feDuree(M.texte)}</span>`; }
-function _feInfobar(id){ const e=document.getElementById('feuille-info-'+id); if(e) e.innerHTML=_feInfobarHTML(id); }
+function _feInfobar(id){ const e=document.getElementById('feuille-infon-'+id); if(e) e.innerHTML=_feInfobarHTML(id); }   // sous-span : ne touche pas la bascule voisine
 // frappe dans la surface unique : met à jour M.texte (réancrage), re-dessine le calque + la colonne d'éléments,
 // ré-ajuste la hauteur, et déclenche le brouillon/sauvegarde. Le modèle reste du texte brut.
 function feuilleEditInput(ta, id){ const M=_feuilleModele[id]; if(!M||!ta) return;
   const neuf=ta.value; if(neuf!==M.texte){ const anc=M.texte; M.texte=neuf; feReancrer(M, anc); }
-  _feAutosize(ta); _feRenderMots(id); _feRenderEls(id); _feInfobar(id); feuilleBrouillon(id); }
+  _feAutosize(ta); _feRenderMots(id); _feRenderEls(id); _feRenderMarks(id); _feInfobar(id); feuilleBrouillon(id); }
+// lot 8c : bascule « Texte propre / Avec étiquettes » (JOURNALISTE seul ; le chef reçoit toujours le texte propre).
+const _feEtiquettes = {};   // par sujetId : true = montre les étiquettes de type (chips absolus)
+function feuilleToggleEtiquettes(id){ _feEtiquettes[id]=!_feEtiquettes[id];
+  const b=document.getElementById('feuille-bascule-'+id); if(b) b.textContent=_feEtiquettes[id]?'🏷 Avec étiquettes':'📄 Texte propre';
+  _feRenderMarks(id); }
+// calque de MARQUES : positions MESURÉES sur le calque texte (n'affecte pas le flux → alignement préservé).
+// Régimes = trait vertical en MARGE (sans libellé en ligne). Étiquettes = chips au début du passage (si bascule).
+// ⛔ CHEZ LE CHEF (verrou) : rien — le texte reste nu.
+function _feRenderMarks(id){
+  const layer=document.getElementById('feuille-marks-'+id); if(!layer) return;
+  const bg=document.getElementById('feuille-bg-'+id), M=_feuilleModele[id];
+  if(!bg||!M||_feVerrou(id)){ layer.innerHTML=''; return; }
+  let html='';
+  (M.elements||[]).forEach(e=>{
+    const spans=bg.querySelectorAll('[data-h~="'+e.cle+'"]'); if(!spans.length) return;
+    const col=_feCol[e.type]||'#888', first=spans[0], last=spans[spans.length-1];
+    const top=first.offsetTop, bottom=last.offsetTop+last.offsetHeight;
+    if(FE_REGIMES.has(e.type)) html+=`<div class="ff-trait" title="${escapeHtml(e.type)}" style="left:12px;top:${top}px;height:${Math.max(bottom-top,18)}px;background:${col}"></div>`;
+    if(_feEtiquettes[id]) html+=`<div class="ff-tag" style="left:${first.offsetLeft}px;top:${top}px;background:${col}">${escapeHtml(e.type==='Texte curation'?'CURATION':e.type.toUpperCase())}</div>`;
+  });
+  layer.innerHTML=html;
+}
 // plage de CARACTÈRES [a,b) → indices de MOTS (feMots) : mots qui chevauchent la plage. null si sélection vide.
 function _feMotsDeChar(texte, a, b){ if(a==null||b==null||a===b) return null;
   const lo=Math.min(a,b), hi=Math.max(a,b); const toks=[]; let m; const re=/\S+/g;
@@ -7573,11 +7601,15 @@ function ouvrirFenetreFeuille(id){
   win.addEventListener('mouseout', ()=>{ win.querySelectorAll('.ff-hot').forEach(x=>x.classList.remove('ff-hot')); });
   win._esc=(e)=>{ if(e.key==='Escape' && !document.getElementById('feuille-envoi')) fermerFenetreFeuille(); };
   document.addEventListener('keydown', win._esc);
+  // lot 8c : les marques (trait de marge, étiquettes) sont mesurées ; un redimensionnement reflow le texte → on les redessine.
+  win._resize=()=>{ try{ _feRenderMarks(id); }catch(e){} };
+  window.addEventListener('resize', win._resize);
   feuilleCharger(id);
 }
 function fermerFenetreFeuille(){ const win=document.getElementById('feuille-fenetre'); if(!win) return;
   try{ _feuilleFlushTous(); }catch(e){} feuilleFermerEnvoi();
-  if(win._esc) document.removeEventListener('keydown', win._esc); win.remove(); }
+  if(win._esc) document.removeEventListener('keydown', win._esc);
+  if(win._resize) window.removeEventListener('resize', win._resize); win.remove(); }
 // bouton « Relecture des chefs » : en relecture → clore ; sinon → dialogue « Envoyer aux chefs »
 function feuilleBoutonRelecture(id){ if(_feVerrou(id)) feuilleRelecture(id,false); else feuilleOuvrirEnvoi(id); }
 function feuilleOuvrirEnvoi(id){ if(document.getElementById('feuille-envoi')) return;
@@ -7628,18 +7660,19 @@ function renderFeuilleSurface(id){
   const palette=verrou?'':`<div class="ff-pal">`+FEUILLE_PALETTE.map(t=>`<button type="button" onmousedown="event.preventDefault()" onclick="feuillePoser('${id}','${t}')" title="Poser sur le passage sélectionné dans le texte" style="border:1px solid ${_feCol[t]||'#CDD1DB'};color:#1E2230">+ ${t}</button>`).join('')+`</div>`;
   const musique=verrou?'':`<div class="ff-musique"><div class="ml">🎵 Musique (lien, global sur tout le film — optionnel)</div><input type="url" id="feuille-mus-${id}" value="${escapeHtml(M.musique)}" placeholder="https://…" oninput="feuilleBrouillon('${id}')" onblur="feuilleMusique('${id}',this.value)"></div>`;
   const center=`<div class="ff-center">
-      <div class="ff-infobar" id="feuille-info-${id}">${_feInfobarHTML(id)}</div>
+      <div class="ff-infobar" id="feuille-info-${id}"><span id="feuille-infon-${id}">${_feInfobarHTML(id)}</span>${verrou?'':`<span class="ff-sp" style="flex:1"></span><button class="ff-bascule" id="feuille-bascule-${id}" onclick="feuilleToggleEtiquettes('${id}')">${_feEtiquettes[id]?'🏷 Avec étiquettes':'📄 Texte propre'}</button>`}</div>
       ${barreAide}
       <div class="ff-page">
         <div id="feuille-bg-${id}" class="ff-bg"></div>
         <textarea id="feuille-ta-${id}" class="ff-ed" ${verrou?'readonly':''} placeholder="Écrire le séquencier ici…" oninput="feuilleEditInput(this,'${id}')">${escapeHtml(M.texte)}</textarea>
+        <div id="feuille-marks-${id}" class="ff-marks"></div>
       </div>
       ${palette}${musique}
     </div>`;
-  const right=`<div class="ff-right"><div class="count">${_feInfobarHTML(id)}</div><div id="feuille-els-${id}"></div></div>`;
+  const right=`<div class="ff-right"><div class="count">${verrou?'<b style="color:#1E2230">Éléments proposés</b> · ':''}${_feInfobarHTML(id)}</div><div id="feuille-els-${id}"></div></div>`;
   wrap.innerHTML = suggcol + center + right;
   const _ta=_feuilleTA(id); if(_ta) _feAutosize(_ta);
-  _feRenderMots(id); _feRenderEls(id); if(verrou){ _feRenderSugg(id); _feRenderJournal(id); }
+  _feRenderMots(id); _feRenderEls(id); _feRenderMarks(id); if(verrou){ _feRenderSugg(id); _feRenderJournal(id); }
 }
 // cartes de suggestion (colonne gauche) : Accepter/Annuler actifs MÊME pendant la relecture (réf. LISEZMOI 7) ;
 // data-h = id de la suggestion → survol croisé avec son passage dans le texte.
@@ -7677,10 +7710,14 @@ function _feRenderMots(id){
   let html = escapeHtml(txt.slice(0, toks[0].c));   // texte éventuel avant le 1er mot
   toks.forEach((t,i)=>{
     const c0=t.c, c1=t.c+t.w.length;
-    const E=(M.elements||[]).find(x=>x.debut!=null && i>=x.debut && i<=(x.fin!=null?x.fin:x.debut));
+    // lot 8c : CHEZ LE CHEF le texte est NU — aucun souligné d'élément (seules SES corrections s'écrivent dessus).
+    // Les RÉGIMES ne se soulignent jamais (trait en marge, dessiné par _feRenderMarks). data-h : TOUS les éléments
+    // couvrants (survol croisé carte↔passage, les deux états).
+    const couvrants=(M.elements||[]).filter(x=>x.debut!=null && i>=x.debut && i<=(x.fin!=null?x.fin:x.debut));
+    const Eu=verrou?null:couvrants.find(x=>!FE_REGIMES.has(x.type));   // élément à souligner (hors régime), écriture seule
     const S=verrou?sugg.find(e=>c1>e.a && c0<e.b):null;
-    const keys=[]; if(E) keys.push(E.cle); if(S) keys.push(S.id);
-    const under=E?`box-shadow:inset 0 -2px 0 ${_feCol[E.type]||'#888'};`:'';
+    const keys=couvrants.map(x=>x.cle); if(S) keys.push(S.id);
+    const under=Eu?`box-shadow:inset 0 -2px 0 ${_feCol[Eu.type]||'#888'};`:'';
     const cls=['w', S&&S.type==='barrer'?'ff-m-barrer':'', S&&S.type==='commenter'?'ff-m-comm':''].filter(Boolean).join(' ');
     const dh=keys.length?` data-h="${escapeHtml(keys.join(' '))}"`:'';
     html += `<span class="${cls}"${dh} style="${under}">${escapeHtml(t.w)}</span>`;
