@@ -78,7 +78,10 @@
    Le modèle reste du TEXTE BRUT (textarea.value === M.texte) : feMots/positions/reancrer intacts ; selectionStart/End
    = offsets de caractères. La textarea pilote la hauteur (auto-ajustée), le calque la suit en inset:0. */
 .ff-page{position:relative;background:#fff;border:1px solid #E4E6EC;border-radius:10px;box-shadow:0 1px 3px rgba(20,25,40,.05);margin-bottom:12px;overflow:hidden}
-.ff-ed,.ff-bg{font:inherit;font-size:16px;line-height:2.05;letter-spacing:0;padding:24px 28px;white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;box-sizing:border-box}
+/* lot 9 pt 4 : la taille de police vient d'UNE SEULE variable (--ff-fs, posée sur .ff-win), lue par .ff-ed ET .ff-bg.
+   Source unique → les deux ne peuvent pas diverger, l'alignement du calque tient à toute taille (garde #6). */
+.ff-ed,.ff-bg{font:inherit;font-size:var(--ff-fs,16px);line-height:2.05;letter-spacing:0;padding:24px 28px;white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;box-sizing:border-box}
+.ff-taille{display:flex;align-items:center;gap:2px} .ff-taille button{font:inherit;font-size:12px;width:22px;height:22px;line-height:1;padding:0;border:1px solid var(--border2);background:var(--bg4);color:var(--text);border-radius:5px;cursor:pointer} .ff-taille .lbl{font-size:11px;color:var(--text2);min-width:34px;text-align:center}
 /* ⛔ .ff-win .ff-ed (0,2,0) l'emporte sur la règle lot 6 « .ff-win textarea » (0,1,1) qui met fond blanc + texte
    sombre : ICI la textarea doit être TRANSPARENTE (fond + texte), sinon elle est opaque et cache le calque. */
 .ff-win .ff-ed{position:relative;z-index:2;display:block;width:100%;min-height:360px;margin:0;border:0;resize:none;outline:none;background:transparent;color:transparent;caret-color:#23283a;overflow:hidden}
@@ -7377,6 +7380,18 @@ const FE_LIEN = new Set(['Vidéo', 'Photo']);                 // types « illust
 function _feuilleTA(id){ return document.getElementById('feuille-ta-'+id); }
 // lot 8a : la textarea pilote la hauteur de la page (pas de défilement interne → calque toujours aligné) ; la fenêtre défile.
 function _feAutosize(ta){ if(!ta) return; ta.style.height='auto'; ta.style.height=Math.max(ta.scrollHeight, 360)+'px'; }
+// lot 9 pt 4 : taille du texte en crans (% de 16px), 100 par défaut, mémorisée globalement (préférence journaliste).
+const FEUILLE_TAILLES = [60, 70, 85, 100, 115, 130];
+function _feTaillePx(pct){ return Math.round(16 * pct / 100 * 100) / 100; }
+function _feTailleGet(){ let v=100; try{ v=parseInt(localStorage.getItem('feuille-taille'),10); }catch(e){} return FEUILLE_TAILLES.includes(v)?v:100; }
+function _feTailleAppliquer(pct){ const win=document.getElementById('feuille-fenetre'); if(win) win.style.setProperty('--ff-fs', _feTaillePx(pct)+'px'); }
+function feuilleTaille(id, delta){
+  const cur=_feTailleGet(); let i=FEUILLE_TAILLES.indexOf(cur); i=Math.max(0, Math.min(FEUILLE_TAILLES.length-1, i+delta)); const pct=FEUILLE_TAILLES[i];
+  try{ localStorage.setItem('feuille-taille', String(pct)); }catch(e){}
+  _feTailleAppliquer(pct);
+  const lbl=document.getElementById('feuille-taille-lbl'); if(lbl) lbl.textContent=pct+'%';
+  const ta=_feuilleTA(id); if(ta) _feAutosize(ta); _feRenderMarks(id); _feMenuCacher();   // reflow → ré-ajuste la hauteur, redessine les marques
+}
 // infobar : nombre d'éléments + durée estimée (lot 6, validée). Recalculée en place à chaque frappe, sans re-render global.
 function _feInfobarHTML(id){ const M=_feuilleModele[id]||_feModeleVide(), n=(M.elements||[]).length; return `<span class="n">${n} élément${n>1?'s':''}</span><span>· ${_feDuree(M.texte)}</span>`; }
 function _feInfobar(id){ const h=_feInfobarHTML(id); ['feuille-infon-','feuille-infor-'].forEach(pfx=>{ const e=document.getElementById(pfx+id); if(e) e.innerHTML=h; }); }   // bug 2 : rafraîchit les DEUX en-têtes (gauche + droite)
@@ -7636,12 +7651,14 @@ function ouvrirFenetreFeuille(id){
       <span class="ff-titre">${s?escapeHtml((s.code||'')+' · '+(s.format||'')):'Séquencier'}</span>
       <span class="ff-etat" id="feuille-stat-${id}"></span>
       <span class="ff-sp"></span>
+      <div class="ff-taille" title="Taille du texte"><button type="button" onclick="feuilleTaille('${id}',-1)" aria-label="Réduire">A−</button><span class="lbl" id="feuille-taille-lbl">${_feTailleGet()}%</span><button type="button" onclick="feuilleTaille('${id}',1)" aria-label="Agrandir">A+</button></div>
       <button class="ff-tbtn rouge" id="feuille-btn-rel-${id}" onclick="feuilleBoutonRelecture('${id}')">Relecture des chefs</button>
       <button class="ff-tbtn" onclick="fermerFenetreFeuille()">Fermer</button>
     </div>
     <div id="feuille-bandeaux-${id}"></div>
     <div id="feuille-surface-${id}" class="ff-body"></div>`;
   document.body.appendChild(win);
+  _feTailleAppliquer(_feTailleGet());   // lot 9 pt 4 : applique la taille mémorisée (préférence globale du journaliste)
   // survol croisé : carte (élément ou suggestion) ↔ son passage dans le texte, via data-h partagé (délégué).
   win.addEventListener('mouseover', (e)=>{ const t=e.target.closest&&e.target.closest('[data-h]'); if(!t) return;
     (t.getAttribute('data-h')||'').split(/\s+/).filter(Boolean).forEach(k=>{ win.querySelectorAll('[data-h~="'+k+'"]').forEach(x=>x.classList.add('ff-hot')); }); });

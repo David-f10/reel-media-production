@@ -93,6 +93,13 @@ const ID = 'ffffffffffffffffffffffffffffff8a';
         'borderBottomWidth', 'borderLeftWidth', 'textIndent', 'boxSizing', 'width'];
       out.alignDiffs = PROPS.filter(p => edC[p] !== bgC[p]).map(p => p + ':' + edC[p] + '≠' + bgC[p]);
       out.edSH = ed().scrollHeight; out.bgSH = bg().scrollHeight;
+      // lot 9 pt 4 : l'alignement doit tenir au PLUS PETIT cran de taille (le plus défavorable).
+      win.style.setProperty('--ff-fs', _feTaillePx(FEUILLE_TAILLES[0]) + 'px');   // 60 %
+      renderFeuilleSurface(ID);
+      const edS = getComputedStyle(ed()), bgS = getComputedStyle(bg());
+      out.petitFs = edS.fontSize === bgS.fontSize && /px/.test(edS.fontSize) && parseFloat(edS.fontSize) < 12;
+      out.petitDiffs = PROPS.filter(p => edS[p] !== bgS[p]).map(p => p + ':' + edS[p] + '≠' + bgS[p]);
+      out.petitEdSH = ed().scrollHeight; out.petitBgSH = bg().scrollHeight;
       return out;
     }, ID);
 
@@ -102,6 +109,7 @@ const ID = 'ffffffffffffffffffffffffffffff8a';
     ok('⛔ #4 poser sur la sélection (selectionStart/End) → élément posé [idx=' + JSON.stringify(r.idx) + ']', r.poseOk === true);
     ok('⛔ #5 taper réancre l\'élément (0..1 → 1..2) et M.texte = texte brut [brut=' + r.texteBrut + ' reancre=' + r.reancre + ']', r.texteBrut === true && r.reancre === true);
     ok('⛔ #6 ALIGNEMENT : .ff-ed et .ff-bg partagent les propriétés de retour à la ligne ET coupent les lignes au même endroit (scrollHeight) [ed=' + r.edSH + ' bg=' + r.bgSH + ' diffs=' + JSON.stringify(r.alignDiffs) + ']', r.alignDiffs.length === 0 && r.edSH > 0 && r.edSH === r.bgSH);
+    ok('⛔ #6 (pt 4) alignement au PLUS PETIT cran (60 %) : même police, mêmes propriétés, même scrollHeight [fs=' + r.petitFs + ' ed=' + r.petitEdSH + ' bg=' + r.petitBgSH + ' diffs=' + JSON.stringify(r.petitDiffs) + ']', r.petitFs === true && r.petitDiffs.length === 0 && r.petitEdSH > 0 && r.petitEdSH === r.petitBgSH);
     console.log('\n' + (fails ? '\x1b[31m' + fails + ' FAIL' : '\x1b[32mTOUT VERT') + '\x1b[0m');
   } catch (e) { console.error('ERREUR BANC :', e && e.stack || e); fails++; }
   finally { await page.context().close(); srv.close(); await browser.close(); }
