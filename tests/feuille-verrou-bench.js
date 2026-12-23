@@ -44,19 +44,18 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
       const o = {
         saisieVerrou: !!taV() && taV().readOnly === true,
         calqueOuvert: !!sf.querySelector('.ff-bg'),
-        paletteGelee: !/\+ Photo/.test(sf.innerHTML),
         annotationPresente: /Barrer/.test(sf.innerHTML) && /Je valide/.test(sf.innerHTML),
       };
-      // ÉCRITURE : la MÊME surface, textarea ÉDITABLE (non readonly) + palette présente.
+      // ÉCRITURE : la MÊME surface, textarea ÉDITABLE (non readonly) ; déclaration par le MENU à la sélection (lot 8d).
       _feuilleModele['V'].enRelecture = false;
       renderFeuilleSurface('V');
       o.editableEcriture = !!taV() && taV().readOnly === false;
-      o.paletteRevient = /\+ Photo/.test(sf.innerHTML);
+      o.menuEcriture = /le menu de types sort là/.test(sf.innerHTML);
       return o;
     });
     ok('⛔ #1 relecture ouverte → textarea READONLY (texte verrouillé) + calque présent [verrou=' + r.saisieVerrou + ']', r.saisieVerrou === true && r.calqueOuvert === true);
-    ok('#2 relecture ouverte → palette d\'écriture gelée + annotation chef présente', r.paletteGelee && r.annotationPresente);
-    ok('⛔ #3 écriture → MÊME surface, textarea ÉDITABLE + palette [editable=' + r.editableEcriture + ']', r.editableEcriture === true && r.paletteRevient === true);
+    ok('#2 relecture ouverte → annotation chef présente (Barrer / Je valide)', r.annotationPresente === true);
+    ok('⛔ #3 écriture → MÊME surface, textarea ÉDITABLE + déclaration par le menu à la sélection [editable=' + r.editableEcriture + ' menu=' + r.menuEcriture + ']', r.editableEcriture === true && r.menuEcriture === true);
 
     // #4 : ACCEPTER PENDANT LA RELECTURE — le verrou gèle l'édition libre mais PAS l'acceptation.
     // Accepter « barrer chat » doit changer le texte ('le chat noir dort' → 'le noir dort') ET réancrer

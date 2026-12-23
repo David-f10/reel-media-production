@@ -93,6 +93,11 @@
 .ff-trait{position:absolute;width:3px;border-radius:2px}
 .ff-tag{position:absolute;font-size:9px;font-weight:700;letter-spacing:.03em;color:#fff;padding:0 5px;border-radius:3px;transform:translateY(-72%);white-space:nowrap;line-height:1.6}
 .ff-bascule{font:inherit;font-size:11px;padding:3px 10px;border:1px solid #CDD1DB;border-radius:6px;background:#fff;color:#5A6072;cursor:pointer}
+/* lot 8d : menu de déclaration AU POINT DE SÉLECTION (plus de palette en pied). Position fixe calculée sur la sélection. */
+.ff-menu{position:fixed;z-index:10070;background:#fff;border:1px solid #E4E6EC;border-radius:8px;box-shadow:0 10px 28px rgba(20,25,40,.2);padding:4px;display:none;min-width:170px}
+.ff-menu button{display:block;width:100%;text-align:left;font:inherit;font-size:12px;padding:5px 10px;border:0;border-left:3px solid transparent;background:none;color:#1E2230;cursor:pointer;border-radius:4px}
+.ff-menu button:hover{background:#F4F5F7}
+.ff-menu-sep{font-size:9px;color:#99A0AF;padding:5px 10px 2px;text-transform:uppercase;letter-spacing:.04em}
 .ff-lab{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.03em;color:#fff;padding:1px 6px;border-radius:4px;margin-right:4px;vertical-align:2px}
 .ff-sel{background:rgba(206,160,60,.3);border-radius:2px}
 .ff-m-barrer{text-decoration:line-through;text-decoration-color:var(--alerte);color:var(--ff-strk)}
@@ -7402,6 +7407,36 @@ function _feRenderMarks(id){
   });
   layer.innerHTML=html;
 }
+// lot 8d : menu de déclaration AU POINT DE SÉLECTION (plus de palette en pied).
+function _feMenuCacher(){ const m=document.getElementById('feuille-menu'); if(m) m.style.display='none'; }
+// position écran de la fin de sélection d'un <textarea>, via un div-miroir aux MÊMES métriques (même technique
+// d'alignement qu'au lot 8a : le miroir enveloppe exactement comme la textarea).
+function _feSelRect(ta){
+  const r=ta.getBoundingClientRect(), cs=getComputedStyle(ta), mir=document.createElement('div');
+  ['fontFamily','fontSize','fontWeight','lineHeight','letterSpacing','wordSpacing','whiteSpace','overflowWrap','wordBreak',
+   'paddingTop','paddingRight','paddingBottom','paddingLeft','borderTopWidth','borderRightWidth','borderBottomWidth','borderLeftWidth','textIndent','boxSizing'].forEach(p=>mir.style[p]=cs[p]);
+  mir.style.position='absolute'; mir.style.visibility='hidden'; mir.style.left='-9999px'; mir.style.top='0'; mir.style.width=cs.width;
+  mir.textContent=ta.value.slice(0, ta.selectionEnd);
+  const mark=document.createElement('span'); mark.textContent='\u200b'; mir.appendChild(mark);
+  document.body.appendChild(mir);
+  const mk=mark.getBoundingClientRect(), m0=mir.getBoundingClientRect();
+  const x=r.left + (mk.left - m0.left) - ta.scrollLeft, y=r.top + (mk.top - m0.top) - ta.scrollTop;
+  document.body.removeChild(mir);
+  return { x, y, lineH: parseFloat(cs.lineHeight)||20 };
+}
+function feuilleSelMenu(id){
+  const ta=_feuilleTA(id); if(!ta || _feVerrou(id)){ _feMenuCacher(); return; }   // ⛔ pas de menu chez le chef
+  const a=ta.selectionStart, b=ta.selectionEnd;
+  if(a==null||b==null||a===b){ _feMenuCacher(); return; }   // rien de sélectionné → pas de menu
+  let menu=document.getElementById('feuille-menu');
+  if(!menu){ menu=document.createElement('div'); menu.id='feuille-menu'; menu.className='ff-menu'; document.body.appendChild(menu); }
+  menu.innerHTML=FEUILLE_PALETTE.map((t,i)=>{
+    const sep=(FE_REGIMES.has(t) && !FE_REGIMES.has(FEUILLE_PALETTE[i-1]))?'<div class="ff-menu-sep">régimes (sur le passage)</div>':'';
+    return sep+`<button type="button" onmousedown="event.preventDefault()" onclick="feuillePoser('${id}','${t}');_feMenuCacher()" style="border-left-color:${_feCol[t]||'#CDD1DB'}">${escapeHtml(t)}</button>`;
+  }).join('');
+  const pos=_feSelRect(ta);
+  menu.style.left=Math.round(Math.max(8,pos.x))+'px'; menu.style.top=Math.round(pos.y+pos.lineH+4)+'px'; menu.style.display='block';
+}
 // plage de CARACTÈRES [a,b) → indices de MOTS (feMots) : mots qui chevauchent la plage. null si sélection vide.
 function _feMotsDeChar(texte, a, b){ if(a==null||b==null||a===b) return null;
   const lo=Math.min(a,b), hi=Math.max(a,b); const toks=[]; let m; const re=/\S+/g;
@@ -7599,17 +7634,24 @@ function ouvrirFenetreFeuille(id){
   win.addEventListener('mouseover', (e)=>{ const t=e.target.closest&&e.target.closest('[data-h]'); if(!t) return;
     (t.getAttribute('data-h')||'').split(/\s+/).filter(Boolean).forEach(k=>{ win.querySelectorAll('[data-h~="'+k+'"]').forEach(x=>x.classList.add('ff-hot')); }); });
   win.addEventListener('mouseout', ()=>{ win.querySelectorAll('.ff-hot').forEach(x=>x.classList.remove('ff-hot')); });
-  win._esc=(e)=>{ if(e.key==='Escape' && !document.getElementById('feuille-envoi')) fermerFenetreFeuille(); };
+  // Escape : si le menu de déclaration (8d) est ouvert, on le ferme d'abord ; sinon on ferme la fenêtre.
+  win._esc=(e)=>{ if(e.key!=='Escape') return; const m=document.getElementById('feuille-menu'); if(m&&m.style.display==='block'){ _feMenuCacher(); return; } if(!document.getElementById('feuille-envoi')) fermerFenetreFeuille(); };
   document.addEventListener('keydown', win._esc);
   // lot 8c : les marques (trait de marge, étiquettes) sont mesurées ; un redimensionnement reflow le texte → on les redessine.
-  win._resize=()=>{ try{ _feRenderMarks(id); }catch(e){} };
+  // lot 8d : un reflow/scroll périme la position du menu → on le ferme.
+  win._resize=()=>{ try{ _feRenderMarks(id); }catch(e){} _feMenuCacher(); };
   window.addEventListener('resize', win._resize);
+  win._scroll=()=>_feMenuCacher();
+  window.addEventListener('scroll', win._scroll, true);   // capture : attrape aussi le défilement de .ff-body
   feuilleCharger(id);
 }
 function fermerFenetreFeuille(){ const win=document.getElementById('feuille-fenetre'); if(!win) return;
   try{ _feuilleFlushTous(); }catch(e){} feuilleFermerEnvoi();
   if(win._esc) document.removeEventListener('keydown', win._esc);
-  if(win._resize) window.removeEventListener('resize', win._resize); win.remove(); }
+  if(win._resize) window.removeEventListener('resize', win._resize);
+  if(win._scroll) window.removeEventListener('scroll', win._scroll, true);
+  _feMenuCacher(); const _m=document.getElementById('feuille-menu'); if(_m) _m.remove();   // lot 8d : retire le menu
+  win.remove(); }
 // bouton « Relecture des chefs » : en relecture → clore ; sinon → dialogue « Envoyer aux chefs »
 function feuilleBoutonRelecture(id){ if(_feVerrou(id)) feuilleRelecture(id,false); else feuilleOuvrirEnvoi(id); }
 function feuilleOuvrirEnvoi(id){ if(document.getElementById('feuille-envoi')) return;
@@ -7649,7 +7691,7 @@ function renderFeuilleSurface(id){
   //   pour poser ses corrections). On SÉLECTIONNE dans le texte même (selectionStart/End) — plus de drag-sur-aperçu.
   const barreAide=verrou
     ? `<div class="ff-annot">🔒 Texte verrouillé — sélectionne un passage dans le texte, puis : <button class="ab" onclick="feuilleSuggerer('${id}','barrer')">Barrer</button><button class="ab" onclick="feuilleSuggerer('${id}','ajouter')">Ajouter</button><button class="ab" onclick="feuilleSuggerer('${id}','commenter')">Commenter</button><button class="ab vl" onclick="feuilleSuggerer('${id}','valide')">✓ Je valide</button> <span>· les médias restent libres</span></div>`
-    : `<div class="ff-aide"><span class="g"><b>⊙ Écris</b> directement sur la page (collage et annulation comme un traitement de texte).</span><span class="g"><b>⊙ Poser un élément</b> : sélectionne un passage, puis clique un type.</span></div>`;
+    : `<div class="ff-aide"><span class="g"><b>⊙ Écris</b> directement sur la page (collage et annulation comme un traitement de texte).</span><span class="g"><b>⊙ Poser un élément</b> : sélectionne un passage — le menu de types sort là.</span></div>`;
   const suggcol=verrou?`<div class="ff-suggcol">
       <div class="ff-shead"><b>Suggestions des chefs (${feEnAttente(M.journal,M.decisions).length})</b><button onclick="feuilleToutAccepter('${id}')" style="font:inherit;font-size:11px;padding:3px 9px;border-radius:6px;border:1px solid var(--ff-blue);background:none;color:var(--ff-blue);cursor:pointer">Tout accepter</button></div>
       <div class="ff-legend"><span><i style="background:var(--alerte)"></i>barrer</span><span><i style="background:var(--green)"></i>ajouter</span><span><i style="background:var(--amber)"></i>commenter</span></div>
@@ -7657,14 +7699,14 @@ function renderFeuilleSurface(id){
       <div id="feuille-sugg-${id}"></div>
       <div id="feuille-journal-${id}" class="ff-journal"></div>
     </div>`:'';
-  const palette=verrou?'':`<div class="ff-pal">`+FEUILLE_PALETTE.map(t=>`<button type="button" onmousedown="event.preventDefault()" onclick="feuillePoser('${id}','${t}')" title="Poser sur le passage sélectionné dans le texte" style="border:1px solid ${_feCol[t]||'#CDD1DB'};color:#1E2230">+ ${t}</button>`).join('')+`</div>`;
+  const palette='';   // lot 8d : plus de palette en pied — la déclaration se fait AU POINT DE SÉLECTION (feuilleSelMenu)
   const musique=verrou?'':`<div class="ff-musique"><div class="ml">🎵 Musique (lien, global sur tout le film — optionnel)</div><input type="url" id="feuille-mus-${id}" value="${escapeHtml(M.musique)}" placeholder="https://…" oninput="feuilleBrouillon('${id}')" onblur="feuilleMusique('${id}',this.value)"></div>`;
   const center=`<div class="ff-center">
       <div class="ff-infobar" id="feuille-info-${id}"><span id="feuille-infon-${id}">${_feInfobarHTML(id)}</span>${verrou?'':`<span class="ff-sp" style="flex:1"></span><button class="ff-bascule" id="feuille-bascule-${id}" onclick="feuilleToggleEtiquettes('${id}')">${_feEtiquettes[id]?'🏷 Avec étiquettes':'📄 Texte propre'}</button>`}</div>
       ${barreAide}
       <div class="ff-page">
         <div id="feuille-bg-${id}" class="ff-bg"></div>
-        <textarea id="feuille-ta-${id}" class="ff-ed" ${verrou?'readonly':''} placeholder="Écrire le séquencier ici…" oninput="feuilleEditInput(this,'${id}')">${escapeHtml(M.texte)}</textarea>
+        <textarea id="feuille-ta-${id}" class="ff-ed" ${verrou?'readonly':''} placeholder="Écrire le séquencier ici…" oninput="feuilleEditInput(this,'${id}')" onmouseup="feuilleSelMenu('${id}')" onkeyup="feuilleSelMenu('${id}')">${escapeHtml(M.texte)}</textarea>
         <div id="feuille-marks-${id}" class="ff-marks"></div>
       </div>
       ${palette}${musique}
@@ -7754,9 +7796,9 @@ function feuillePoser(id, type){ const M=_feuilleModele[id], ta=_feuilleTA(id); 
   if(!r){ _feuilleStat(id,'sélectionne d’abord un passage dans le texte'); return; }
   M.elements.push({ cle:feCleNeuve('e'), type, debut:r.debut, fin:r.fin, lien:'', legende:'' });
   M.elements.sort((x,y)=>(x.debut??0)-(y.debut??0));
-  _feMarquerModifie(id); _feRenderMots(id); _feRenderEls(id); try{ ta.focus(); }catch(e){} }
+  _feMarquerModifie(id); _feRenderMots(id); _feRenderEls(id); _feRenderMarks(id); _feInfobar(id); try{ ta.focus(); }catch(e){} }
 function feuilleElementChamp(id, cle, champ, val){ const M=_feuilleModele[id]; const e=M&&(M.elements||[]).find(x=>x.cle===cle); if(!e) return; e[champ]=val; _feMarquerModifie(id); }
-function feuilleElementSuppr(id, cle){ const M=_feuilleModele[id]; if(!M) return; M.elements=(M.elements||[]).filter(x=>x.cle!==cle); _feMarquerModifie(id); _feRenderMots(id); _feRenderEls(id); }
+function feuilleElementSuppr(id, cle){ const M=_feuilleModele[id]; if(!M) return; M.elements=(M.elements||[]).filter(x=>x.cle!==cle); _feMarquerModifie(id); _feRenderMots(id); _feRenderEls(id); _feRenderMarks(id); _feInfobar(id); }
 function feuilleMusique(id, val){ const M=_feuilleModele[id]; if(!M||M.musique===val) return; M.musique=val; _feMarquerModifie(id); }
 // marque modifié : brouillon local (debounce 1 s) + flush Blobs sur inactivité — intègre le texte LIVE du textarea
 function _feMarquerModifie(id){ feuilleBrouillon(id); }
