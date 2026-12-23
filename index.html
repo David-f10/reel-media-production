@@ -7356,7 +7356,13 @@ function _feDuree(texte){
 }
 const _feuilleEtat = {};    // par sujetId : { flushT, draftT, dernier(JSON) }
 const _feuilleModele = {};  // par sujetId : { texte, elements:[], musique }
-const _feCol = { 'Fiche':'#378ADD', 'Photo':'#1D9E75', 'Vidéo':'#EF9F27', 'Chiffre':'#7F77DD', 'Citation':'#CEA03C', 'Texte curation':'#8A8A98' };
+// lot 8b : types d'après le document réel de David. Retirés : Chiffre, Citation (jamais posés sur un vrai texte).
+// Fiche → « Étiquette d'accroche ». Ajout : Facecam (journaliste à l'image), et deux RÉGIMES posés sur un passage
+// (Voix off journaliste, Son d'origine) qui remplacent les cases voix off / son de base de la carte Vidéo.
+// ⚠️ Couleurs de Facecam / Voix off / Son d'origine : nouvelles (pas d'antérirorité) — à recaler si besoin.
+const _feCol = { "Étiquette d'accroche":'#378ADD', 'Photo':'#1D9E75', 'Vidéo':'#EF9F27', 'Facecam':'#7F77DD', 'Texte curation':'#8A8A98', 'Voix off':'#3E7CA8', "Son d'origine":'#A9743C' };
+const FE_REGIMES = new Set(['Voix off', "Son d'origine"]);   // posés sur un PASSAGE (pas de carte à cases) ; rendu « trait en marge » en 8c
+const FE_LIEN = new Set(['Vidéo', 'Photo']);                 // types « illustration » qui portent un LIEN (jamais de fichier)
 function _feuilleTA(id){ return document.getElementById('feuille-ta-'+id); }
 // lot 8a : la textarea pilote la hauteur de la page (pas de défilement interne → calque toujours aligné) ; la fenêtre défile.
 function _feAutosize(ta){ if(!ta) return; ta.style.height='auto'; ta.style.height=Math.max(ta.scrollHeight, 360)+'px'; }
@@ -7380,8 +7386,8 @@ function _feModeleVide(){ return { texte:'', elements:[], musique:'', decisions:
 function _feModeleDepuis(f){ const n0=(f&&f.news&&f.news[0])||{};
   return { texte:String(n0.texte||''), musique:String((f&&f.musique)||''),
     decisions:(f&&typeof f.decisions==='object'&&f.decisions)||{}, journal:[], enRelecture:false,
-    elements:(Array.isArray(n0.elements)?n0.elements:[]).map(e=>({ cle:e.cle||feCleNeuve('e'), type:FEUILLE_PALETTE.includes(e.type)?e.type:'Fiche',
-      debut:Number.isInteger(e.debut)?e.debut:null, fin:Number.isInteger(e.fin)?e.fin:null, lien:String(e.lien||''), voixOff:!!e.voixOff, sonBase:!!e.sonBase, legende:String(e.legende||'') })) }; }
+    elements:(Array.isArray(n0.elements)?n0.elements:[]).map(e=>({ cle:e.cle||feCleNeuve('e'), type:FEUILLE_PALETTE.includes(e.type)?e.type:(FE_MIGRE[e.type]||"Étiquette d'accroche"),   // lot 8b : types retirés → migration (Chiffre/Citation→curation, Fiche→accroche)
+      debut:Number.isInteger(e.debut)?e.debut:null, fin:Number.isInteger(e.fin)?e.fin:null, lien:String(e.lien||''), legende:String(e.legende||'') })) }; }
 // enveloppe sauvegardée = doc (texte, elements, musique, DÉCISIONS du journaliste). Le journal vit à part (ajout seul serveur).
 function _feEnveloppe(id){ const M=_feuilleModele[id]||_feModeleVide(); return { musique:M.musique, decisions:M.decisions||{}, news:[{ texte:M.texte, elements:M.elements }] }; }
 function _feJSON(id){ return JSON.stringify(_feEnveloppe(id)); }
@@ -7685,22 +7691,23 @@ function _feRenderMots(id){
 }
 // libellé du champ lien selon le type (lot 5 · point 2 : le lien existe sur les SIX types, déjà enregistré par
 // feuille.js ; un Chiffre avec sa source répond à la suggestion « vérifier la source »). voix off/son : Vidéo seule.
-function _feLibLien(type){ return type==='Vidéo'?'lien vidéo (jamais de fichier)…':type==='Chiffre'?'source du chiffre (lien)…':type==='Photo'?'lien photo…':type==='Citation'?'lien source…':type==='Fiche'?'lien (optionnel)…':'lien source…'; }
+function _feLibLien(type){ return type==='Vidéo'?'lien vidéo (jamais de fichier)…':type==='Photo'?'lien photo…':'lien…'; }
 function _feRenderEls(id){
   const el=document.getElementById('feuille-els-'+id); if(!el) return;
   const M=_feuilleModele[id]||_feModeleVide(), W=feMots(M.texte), verrou=_feVerrou(id);
   if(!(M.elements||[]).length){ el.innerHTML='<div style="font-size:11px;color:#99A0AF">Aucun élément posé.</div>'; return; }
+  const cpt={};   // lot 8b (F) : numérotation PAR TYPE, dans l'ordre du texte (M.elements est trié par debut)
   el.innerHTML = M.elements.map(e=>{
+    const num=(cpt[e.type]=(cpt[e.type]||0)+1);
     const apercu=e.debut!=null?escapeHtml(W.slice(e.debut,(e.fin!=null?e.fin:e.debut)+1).join(' ').slice(0,46)):'(non ancré)';
-    const estVideo=e.type==='Vidéo', col=_feCol[e.type]||'#888';
-    return `<div class="ff-card" data-h="${e.cle}" style="border-left:3px solid ${col}">
-      <div class="fr"><div class="vign">${estVideo?'vidéo':(e.type==='Chiffre'?'nb':'photo')}</div><div class="meta"><div class="sur"><strong style="color:${col}">${e.type}</strong> · sur « ${apercu} »</div><div class="lg">${e.legende?escapeHtml(e.legende):(estVideo?'vidéo':'')}</div></div>
+    const col=_feCol[e.type]||'#888', regime=FE_REGIMES.has(e.type), aLien=FE_LIEN.has(e.type), curation=e.type==='Texte curation';
+    const vign=e.type==='Vidéo'?'vidéo':e.type==='Photo'?'photo':e.type==='Facecam'?'cam':regime?'régime':curation?'texte':'accroche';
+    return `<div class="ff-card${regime?' regime':''}" data-h="${e.cle}" style="border-left:3px solid ${col}">
+      <div class="fr"><div class="vign">${vign}</div><div class="meta"><div class="sur"><strong style="color:${col}">${escapeHtml(e.type)} ${num}</strong> · sur « ${apercu} »</div>${(e.legende&&!curation)?`<div class="lg">${escapeHtml(e.legende)}</div>`:''}</div>
         ${verrou?'':`<button type="button" class="ret" onclick="feuilleElementSuppr('${id}','${e.cle}')" title="Retirer">retirer</button>`}</div>
-      ${verrou?'':`<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;align-items:center;font-size:11px;color:#5A6072">
-        <input type="url" value="${escapeHtml(e.lien)}" placeholder="${_feLibLien(e.type)}" oninput="feuilleElementChamp('${id}','${e.cle}','lien',this.value)" style="flex:1;min-width:150px">
-        ${estVideo?`<label style="display:flex;gap:3px;align-items:center"><input type="checkbox" ${e.voixOff?'checked':''} onchange="feuilleElementChamp('${id}','${e.cle}','voixOff',this.checked)"> voix off</label>
-        <label style="display:flex;gap:3px;align-items:center"><input type="checkbox" ${e.sonBase?'checked':''} onchange="feuilleElementChamp('${id}','${e.cle}','sonBase',this.checked)"> son de base</label>`:''}</div>`}
-      ${verrou?'':`<input type="text" value="${escapeHtml(e.legende)}" placeholder="légende (optionnel)" oninput="feuilleElementChamp('${id}','${e.cle}','legende',this.value)" style="width:100%;margin-top:6px">`}
+      ${(!verrou&&aLien)?`<input type="url" value="${escapeHtml(e.lien)}" placeholder="${_feLibLien(e.type)}" oninput="feuilleElementChamp('${id}','${e.cle}','lien',this.value)" style="width:100%;margin-top:6px">`:''}
+      ${(!verrou&&curation)?`<textarea placeholder="texte de curation…" oninput="feuilleElementChamp('${id}','${e.cle}','legende',this.value)" style="width:100%;margin-top:6px;min-height:46px;resize:vertical">${escapeHtml(e.legende)}</textarea>`:''}
+      ${(!verrou&&!curation)?`<input type="text" value="${escapeHtml(e.legende)}" placeholder="légende (optionnel)" oninput="feuilleElementChamp('${id}','${e.cle}','legende',this.value)" style="width:100%;margin-top:6px">`:''}
     </div>`;
   }).join('');
 }
@@ -7708,7 +7715,7 @@ function _feRenderEls(id){
 function feuillePoser(id, type){ const M=_feuilleModele[id], ta=_feuilleTA(id); if(!M||!ta) return;
   const r=_feMotsDeChar(M.texte, ta.selectionStart, ta.selectionEnd);
   if(!r){ _feuilleStat(id,'sélectionne d’abord un passage dans le texte'); return; }
-  M.elements.push({ cle:feCleNeuve('e'), type, debut:r.debut, fin:r.fin, lien:'', voixOff:false, sonBase:false, legende:'' });
+  M.elements.push({ cle:feCleNeuve('e'), type, debut:r.debut, fin:r.fin, lien:'', legende:'' });
   M.elements.sort((x,y)=>(x.debut??0)-(y.debut??0));
   _feMarquerModifie(id); _feRenderMots(id); _feRenderEls(id); try{ ta.focus(); }catch(e){} }
 function feuilleElementChamp(id, cle, champ, val){ const M=_feuilleModele[id]; const e=M&&(M.elements||[]).find(x=>x.cle===cle); if(!e) return; e[champ]=val; _feMarquerModifie(id); }
@@ -7762,7 +7769,10 @@ window.addEventListener('visibilitychange', ()=>{ if(document.hidden) _feuilleFl
 // La palette retire les passages (liste/carte/date/pays) et les marques orange : feReancrer ne remappe donc
 // QUE les ancres d'éléments (elements[].debut/fin), pas de dit/orange/passages → plus simple que la référence.
 // Citations et chiffres sont relus depuis le texte (guillemets / mot), donc suivent le texte sans remap d'indices.
-const FEUILLE_PALETTE = ['Fiche', 'Photo', 'Vidéo', 'Chiffre', 'Citation', 'Texte curation'];
+const FEUILLE_PALETTE = ["Étiquette d'accroche", 'Photo', 'Vidéo', 'Facecam', 'Texte curation', 'Voix off', "Son d'origine"];
+// lot 8b (correctif) : migration des types RETIRÉS d'une ancienne feuille (décision David).
+// Chiffre / Citation portaient du contenu → « Texte curation ». Fiche garde sa conversion en accroche.
+const FE_MIGRE = { 'Chiffre':'Texte curation', 'Citation':'Texte curation', 'Fiche':"Étiquette d'accroche" };
 const feMots = t => String(t || '').trim() ? String(t).trim().split(/\s+/) : [];
 let _feCle = 0;
 const feCleNeuve = p => p + '_' + Date.now().toString(36) + '_' + (++_feCle);

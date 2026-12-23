@@ -33,7 +33,7 @@ const ID = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
       currentUser = { nom: 'J', id: 'j1' };
       window.fetch = (url) => Promise.resolve({ ok: true, status: 200, json: async () => String(url).includes('journal=1')
         ? { ok: true, journal: [], enRelecture: false }
-        : { ok: true, feuille: { musique: '', decisions: {}, news: [{ texte: 'le chat noir', elements: [{ cle: 'e1', type: 'Fiche', debut: 0, fin: 1, lien: '', voixOff: false, sonBase: false, legende: 'intro' }] }] } } });
+        : { ok: true, feuille: { musique: '', decisions: {}, news: [{ texte: 'le chat noir', elements: [{ cle: 'e1', type: 'Photo', debut: 0, fin: 1, lien: '', legende: 'intro' }] }] } } });
       ouvrirFenetreFeuille(ID);
       await new Promise(r => setTimeout(r, 120));   // feuilleCharger est async
       const win = document.getElementById('feuille-fenetre');
@@ -57,7 +57,7 @@ const ID = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     ok('⛔ #1 ouvrir → fenêtre créée + élément rendu (carte droite + passage dans le texte)', r.existe && r.carte && r.auTexte);
     ok('⛔ #2 survol croisé : la carte ET son passage s\'allument (data-h partagé) [carte=' + r.hotCarte + ' texte=' + r.hotTexte + ']', r.hotCarte && r.hotTexte);
     ok('#2 mouseout nettoie le survol [reste=' + r.resteHot + ']', r.resteHot === 0);
-    ok('⛔ #4 (point 2) élément non-vidéo (Fiche) → case lien présente, SANS voix off/son [lien=' + r.lienNonVideo + ' sansVoixOff=' + r.sansVoixOff + ']', r.lienNonVideo === true && r.sansVoixOff === true);
+    ok('⛔ #4 (point 2) élément à lien (Photo) → case lien présente, SANS voix off/son [lien=' + r.lienNonVideo + ' sansVoixOff=' + r.sansVoixOff + ']', r.lienNonVideo === true && r.sansVoixOff === true);
     ok('⛔ #3 Fermer → modale retirée (aucune fuite)', r.apresFermeture === false);
     console.log('\n' + (fails ? '\x1b[31m' + fails + ' FAIL' : '\x1b[32mTOUT VERT') + '\x1b[0m');
   } catch (e) { console.error('ERREUR BANC :', e && e.stack || e); fails++; }

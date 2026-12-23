@@ -44,14 +44,14 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
       const o = {
         saisieVerrou: !!taV() && taV().readOnly === true,
         calqueOuvert: !!sf.querySelector('.ff-bg'),
-        paletteGelee: !/\+ Fiche/.test(sf.innerHTML),
+        paletteGelee: !/\+ Photo/.test(sf.innerHTML),
         annotationPresente: /Barrer/.test(sf.innerHTML) && /Je valide/.test(sf.innerHTML),
       };
       // ÉCRITURE : la MÊME surface, textarea ÉDITABLE (non readonly) + palette présente.
       _feuilleModele['V'].enRelecture = false;
       renderFeuilleSurface('V');
       o.editableEcriture = !!taV() && taV().readOnly === false;
-      o.paletteRevient = /\+ Fiche/.test(sf.innerHTML);
+      o.paletteRevient = /\+ Photo/.test(sf.innerHTML);
       return o;
     });
     ok('⛔ #1 relecture ouverte → textarea READONLY (texte verrouillé) + calque présent [verrou=' + r.saisieVerrou + ']', r.saisieVerrou === true && r.calqueOuvert === true);
