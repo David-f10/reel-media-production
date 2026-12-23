@@ -40,23 +40,27 @@ const ID = 'cececececececececececececece8c00';
       const nTraits = () => sf.querySelectorAll('.ff-marks .ff-trait').length;
       const nTags = () => sf.querySelectorAll('.ff-marks .ff-tag').length;
 
-      // ── écriture : un élément Photo (souligné) + un régime Voix off (trait, pas de souligné) ──
+      // ── bug 3 : écriture « TEXTE PROPRE » (défaut) = RIEN. Puis « Avec étiquettes » = souligné + trait. ──
+      _feEtiquettes[ID] = false;
       _feuilleModele[ID] = { texte: TXT, musique: '', decisions: {}, journal: [], enRelecture: false, elements: [
         { cle: 'ph', type: 'Photo', debut: 3, fin: 5, lien: '', legende: '' },
         { cle: 'vo', type: 'Voix off', debut: 8, fin: 12, lien: '', legende: '' },
       ] };
       renderFeuilleSurface(ID);
-      out.ecrSouligne = souligne();        // le Photo se souligne
-      out.ecrTrait = nTraits() === 1;      // le régime = 1 trait en marge
+      out.propreNu = !souligne() && nTraits() === 0;   // ⛔ bug 3 : texte propre = aucun souligné, aucun trait
       out.bascule = !!sf.querySelector('.ff-bascule');
+      feuilleToggleEtiquettes(ID);                     // → « Avec étiquettes »
+      out.ecrSouligne = souligne();                    // le Photo se souligne
+      out.ecrTrait = nTraits() === 1;                  // le régime = 1 trait en marge
 
-      // ── #2 : un régime SEUL → trait, et AUCUN souligné en ligne ──
+      // ── #2 : un régime SEUL (en « Avec étiquettes ») → trait, et AUCUN souligné en ligne ──
       _feuilleModele[ID].elements = [{ cle: 'vo', type: 'Voix off', debut: 2, fin: 8, lien: '', legende: '' }];
       renderFeuilleSurface(ID);
       out.regimeTrait = nTraits() === 1;
       out.regimeSansSouligne = !souligne();
 
-      // ── #3 : bascule étiquettes ──
+      // ── #3 : bascule étiquettes (chips) ──
+      _feEtiquettes[ID] = false;
       _feuilleModele[ID].elements = [{ cle: 'ph', type: 'Photo', debut: 3, fin: 5, lien: '', legende: '' }];
       renderFeuilleSurface(ID);
       out.tags0 = nTags();
@@ -75,9 +79,10 @@ const ID = 'cececececececececececececece8c00';
       return out;
     }, ID);
 
+    ok('⛔ bug 3 « TEXTE PROPRE » = texte NU (aucun souligné, aucun trait) [nu=' + r.propreNu + ']', r.propreNu === true);
     ok('⛔ #1 CHEF NU : aucun souligné d\'élément ni trait, mais la correction du chef s\'écrit [nu=' + r.chefNu + ' barré=' + r.chefCorrection + ']', r.chefNu === true && r.chefCorrection === true);
     ok('⛔ #2 régime = TRAIT en marge, sans souligné en ligne [trait=' + r.regimeTrait + ' sansSouligné=' + r.regimeSansSouligne + ']', r.regimeTrait === true && r.regimeSansSouligne === true);
-    ok('#2b écriture : un élément normal se souligne + le régime a son trait', r.ecrSouligne === true && r.ecrTrait === true);
+    ok('#2b « Avec étiquettes » : un élément normal se souligne + le régime a son trait', r.ecrSouligne === true && r.ecrTrait === true);
     ok('#3 bascule « Avec étiquettes » → chips .ff-tag [' + r.tags0 + '→' + r.tags1 + '→' + r.tags2 + ']', r.tags0 === 0 && r.tags1 === 1 && r.tags2 === 0);
     ok('#4 relecture → « Éléments proposés » + aucune bascule chez le chef [titre=' + r.titreProposes + ' sansBascule=' + r.chefSansBascule + ' basculeEcr=' + r.bascule + ']', r.titreProposes === true && r.chefSansBascule === true && r.bascule === true);
     console.log('\n' + (fails ? '\x1b[31m' + fails + ' FAIL' : '\x1b[32mTOUT VERT') + '\x1b[0m');

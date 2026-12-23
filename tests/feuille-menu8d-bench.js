@@ -59,7 +59,7 @@ const ID = 'dddddddddddddddddddddddddddd8d00';
       const ta2 = document.getElementById('feuille-ta-' + ID);
       // « nouvelle salle » = mots 4..5 → caractères 21..34
       ta2.focus(); ta2.setSelectionRange(21, 34); feuilleSelMenu(ID);
-      const btnPhoto = [...menu().querySelectorAll('button')].find(b => /'Photo'/.test(b.getAttribute('onclick') || ''));
+      const btnPhoto = [...menu().querySelectorAll('button')].find(b => b.dataset.type === 'Photo');
       out.menuAvantPose = visible();
       if (btnPhoto) btnPhoto.click();
       const e = _feuilleModele[ID].elements.find(x => x.type === 'Photo');

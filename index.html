@@ -7379,7 +7379,7 @@ function _feuilleTA(id){ return document.getElementById('feuille-ta-'+id); }
 function _feAutosize(ta){ if(!ta) return; ta.style.height='auto'; ta.style.height=Math.max(ta.scrollHeight, 360)+'px'; }
 // infobar : nombre d'éléments + durée estimée (lot 6, validée). Recalculée en place à chaque frappe, sans re-render global.
 function _feInfobarHTML(id){ const M=_feuilleModele[id]||_feModeleVide(), n=(M.elements||[]).length; return `<span class="n">${n} élément${n>1?'s':''}</span><span>· ${_feDuree(M.texte)}</span>`; }
-function _feInfobar(id){ const e=document.getElementById('feuille-infon-'+id); if(e) e.innerHTML=_feInfobarHTML(id); }   // sous-span : ne touche pas la bascule voisine
+function _feInfobar(id){ const h=_feInfobarHTML(id); ['feuille-infon-','feuille-infor-'].forEach(pfx=>{ const e=document.getElementById(pfx+id); if(e) e.innerHTML=h; }); }   // bug 2 : rafraîchit les DEUX en-têtes (gauche + droite)
 // frappe dans la surface unique : met à jour M.texte (réancrage), re-dessine le calque + la colonne d'éléments,
 // ré-ajuste la hauteur, et déclenche le brouillon/sauvegarde. Le modèle reste du texte brut.
 function feuilleEditInput(ta, id){ const M=_feuilleModele[id]; if(!M||!ta) return;
@@ -7389,14 +7389,14 @@ function feuilleEditInput(ta, id){ const M=_feuilleModele[id]; if(!M||!ta) retur
 const _feEtiquettes = {};   // par sujetId : true = montre les étiquettes de type (chips absolus)
 function feuilleToggleEtiquettes(id){ _feEtiquettes[id]=!_feEtiquettes[id];
   const b=document.getElementById('feuille-bascule-'+id); if(b) b.textContent=_feEtiquettes[id]?'🏷 Avec étiquettes':'📄 Texte propre';
-  _feRenderMarks(id); }
+  _feRenderMots(id); _feRenderMarks(id); }   // bug 3 : les soulignés aussi sont gated → re-dessiner le calque
 // calque de MARQUES : positions MESURÉES sur le calque texte (n'affecte pas le flux → alignement préservé).
 // Régimes = trait vertical en MARGE (sans libellé en ligne). Étiquettes = chips au début du passage (si bascule).
 // ⛔ CHEZ LE CHEF (verrou) : rien — le texte reste nu.
 function _feRenderMarks(id){
   const layer=document.getElementById('feuille-marks-'+id); if(!layer) return;
   const bg=document.getElementById('feuille-bg-'+id), M=_feuilleModele[id];
-  if(!bg||!M||_feVerrou(id)){ layer.innerHTML=''; return; }
+  if(!bg||!M||_feVerrou(id)||!_feEtiquettes[id]){ layer.innerHTML=''; return; }   // bug 3 : traits/étiquettes SEULEMENT en « Avec étiquettes »
   let html='';
   (M.elements||[]).forEach(e=>{
     const spans=bg.querySelectorAll('[data-h~="'+e.cle+'"]'); if(!spans.length) return;
@@ -7429,13 +7429,25 @@ function feuilleSelMenu(id){
   const a=ta.selectionStart, b=ta.selectionEnd;
   if(a==null||b==null||a===b){ _feMenuCacher(); return; }   // rien de sélectionné → pas de menu
   let menu=document.getElementById('feuille-menu');
-  if(!menu){ menu=document.createElement('div'); menu.id='feuille-menu'; menu.className='ff-menu'; document.body.appendChild(menu); }
+  if(!menu){ menu=document.createElement('div'); menu.id='feuille-menu'; menu.className='ff-menu'; document.body.appendChild(menu);
+    // ⛔ bug 1 : AUCUNE interpolation de nom de type dans un attribut en ligne — une apostrophe (« d'accroche »,
+    //    « d'origine ») fermait la chaîne onclick et cassait le code. On lit data-type À LA VOLÉE par délégation ;
+    //    plus aucun nom de type ne peut casser du JS. mousedown preventDefault garde la sélection du texte.
+    menu.addEventListener('mousedown', e=>{ if(e.target.closest('button')) e.preventDefault(); });
+    menu.addEventListener('click', e=>{ const btn=e.target.closest('button'); if(!btn) return; feuillePoser(menu.dataset.fid, btn.dataset.type); _feMenuCacher(); });
+  }
+  menu.dataset.fid=id;
   menu.innerHTML=FEUILLE_PALETTE.map((t,i)=>{
     const sep=(FE_REGIMES.has(t) && !FE_REGIMES.has(FEUILLE_PALETTE[i-1]))?'<div class="ff-menu-sep">régimes (sur le passage)</div>':'';
-    return sep+`<button type="button" onmousedown="event.preventDefault()" onclick="feuillePoser('${id}','${t}');_feMenuCacher()" style="border-left-color:${_feCol[t]||'#CDD1DB'}">${escapeHtml(t)}</button>`;
+    return sep+`<button type="button" data-type="${escapeHtml(t)}" style="border-left-color:${_feCol[t]||'#CDD1DB'}">${escapeHtml(t)}</button>`;
   }).join('');
+  // bug 5 : on mesure le menu rendu, puis on le RETOURNE vers le haut s'il n'y a pas la place en dessous ; clamp à droite.
   const pos=_feSelRect(ta);
-  menu.style.left=Math.round(Math.max(8,pos.x))+'px'; menu.style.top=Math.round(pos.y+pos.lineH+4)+'px'; menu.style.display='block';
+  menu.style.display='block'; menu.style.top='0'; menu.style.left='0';
+  const mh=menu.offsetHeight, mw=menu.offsetWidth;
+  let top=pos.y+pos.lineH+4; if(top+mh>window.innerHeight-8) top=Math.max(8, pos.y-mh-4);
+  const left=Math.max(8, Math.min(pos.x, window.innerWidth-mw-8));
+  menu.style.top=Math.round(top)+'px'; menu.style.left=Math.round(left)+'px';
 }
 // plage de CARACTÈRES [a,b) → indices de MOTS (feMots) : mots qui chevauchent la plage. null si sélection vide.
 function _feMotsDeChar(texte, a, b){ if(a==null||b==null||a===b) return null;
@@ -7711,7 +7723,7 @@ function renderFeuilleSurface(id){
       </div>
       ${palette}${musique}
     </div>`;
-  const right=`<div class="ff-right"><div class="count">${verrou?'<b style="color:#1E2230">Éléments proposés</b> · ':''}${_feInfobarHTML(id)}</div><div id="feuille-els-${id}"></div></div>`;
+  const right=`<div class="ff-right"><div class="count">${verrou?'<b style="color:#1E2230">Éléments proposés</b> · ':''}<span id="feuille-infor-${id}">${_feInfobarHTML(id)}</span></div><div id="feuille-els-${id}"></div></div>`;
   wrap.innerHTML = suggcol + center + right;
   const _ta=_feuilleTA(id); if(_ta) _feAutosize(_ta);
   _feRenderMots(id); _feRenderEls(id); _feRenderMarks(id); if(verrou){ _feRenderSugg(id); _feRenderJournal(id); }
@@ -7756,7 +7768,9 @@ function _feRenderMots(id){
     // Les RÉGIMES ne se soulignent jamais (trait en marge, dessiné par _feRenderMarks). data-h : TOUS les éléments
     // couvrants (survol croisé carte↔passage, les deux états).
     const couvrants=(M.elements||[]).filter(x=>x.debut!=null && i>=x.debut && i<=(x.fin!=null?x.fin:x.debut));
-    const Eu=verrou?null:couvrants.find(x=>!FE_REGIMES.has(x.type));   // élément à souligner (hors régime), écriture seule
+    // bug 3 : « Texte propre » (défaut) = texte NU, aucun souligné ni couleur. Le marquage ne s'affiche qu'en
+    // « Avec étiquettes » (journaliste). Chez le chef, toujours nu. La colonne de droite reste la source de vérité.
+    const Eu=(verrou||!_feEtiquettes[id])?null:couvrants.find(x=>!FE_REGIMES.has(x.type));
     const S=verrou?sugg.find(e=>c1>e.a && c0<e.b):null;
     const keys=couvrants.map(x=>x.cle); if(S) keys.push(S.id);
     const under=Eu?`box-shadow:inset 0 -2px 0 ${_feCol[Eu.type]||'#888'};`:'';
