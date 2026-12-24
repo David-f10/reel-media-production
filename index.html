@@ -104,6 +104,21 @@
 .ff-bsel{flex:none;height:28px;border:1px solid #E4E6EC;background:#fff;border-radius:6px;color:#3A3F4C;font:inherit;font-size:12px;padding:0 6px;cursor:pointer;max-width:120px}
 .ff-bsep{flex:none;width:1px;height:18px;background:#E4E6EC;margin:0 3px}
 .ff-barre .ff-tpct{flex:none;font-size:11px;color:#5A6072;min-width:34px;text-align:center}
+/* MOBILE : 3 onglets (cachés sur grand écran) + « voir dans le texte » + flash du passage. */
+.ff-tabs{display:none}
+.ff-voir{display:inline-block;margin-top:4px;font:inherit;font-size:11px;color:#378ADD;background:none;border:0;padding:0;cursor:pointer}
+.ff-flash{animation:ffFlash 1.3s ease-out}
+@keyframes ffFlash{0%,40%{background:rgba(55,138,221,.28);box-shadow:0 0 0 3px rgba(55,138,221,.28)}100%{background:transparent;box-shadow:none}}
+@media(max-width:760px){
+  .ff-win .ff-tabs{display:flex;gap:4px;padding:6px 10px;background:#fff;border-bottom:1px solid #E4E6EC;position:sticky;top:0;z-index:6}
+  .ff-win .ff-tabs button{flex:1;font:inherit;font-size:12px;padding:8px 6px;border:1px solid #E4E6EC;background:#F4F5F7;border-radius:7px;color:#3A3F4C;cursor:pointer}
+  .ff-win .ff-tabs button.on{background:#fff;border-color:#378ADD;color:#15314A;font-weight:600}
+  .ff-win .ff-body{display:block;overflow:auto}
+  .ff-win .ff-suggcol,.ff-win .ff-center,.ff-win .ff-right{width:100%!important;max-width:none;border-left:0;border-right:0;flex:none}
+  .ff-win[data-ftab="elements"] .ff-center,.ff-win[data-ftab="chefs"] .ff-center{display:none}
+  .ff-win:not([data-ftab="elements"]) .ff-right{display:none}
+  .ff-win:not([data-ftab="chefs"]) .ff-suggcol{display:none}
+}
 .ff-bg{position:absolute;inset:0;z-index:1;color:#23283a;pointer-events:none;overflow:hidden}
 .ff-bg .w{border-radius:2px}
 .ff-bg .vide{color:#99A0AF}
@@ -2401,6 +2416,17 @@ function feRicheSelMenu(id){
   let top=rc.bottom+4; if(top+mh>window.innerHeight-8) top=Math.max(8, rc.top-mh-4);
   const left=Math.max(8, Math.min(rc.left, window.innerWidth-mw-8));
   menu.style.top=Math.round(top)+'px'; menu.style.left=Math.round(left)+'px';
+}
+
+// ─── MOBILE — 3 onglets (Texte / Éléments / Chefs) + « voir dans le texte ». Sur un téléphone il n'y a pas de
+//     survol, donc chaque carte d'élément a un bouton qui bascule sur l'onglet Texte et fait défiler jusqu'au passage. ───
+function _feMajTabs(id){ const t=document.getElementById('feuille-tabs-'+id); if(!t) return; const win=document.getElementById('feuille-fenetre'); const cur=(win&&win.dataset.ftab)||'texte'; t.querySelectorAll('button').forEach(b=>b.classList.toggle('on', b.dataset.ft===cur)); }
+function feuilleTab(id, w){ const win=document.getElementById('feuille-fenetre'); if(win) win.dataset.ftab=w; _feMajTabs(id); }
+function feuilleVoir(id, cle){
+  feuilleTab(id, 'texte');
+  let cible=document.querySelector('#feuille-marks-'+id+' [data-h~="'+cle+'"]') || document.querySelector('#feuille-bg-'+id+' [data-h~="'+cle+'"]');
+  if(!cible && _feRicheEd(id)){ _feEtiquettes[id]=true; const b=document.getElementById('feuille-bascule-'+id); if(b) b.textContent='🏷 Avec étiquettes'; _feRicheMarks(id); cible=document.querySelector('#feuille-marks-'+id+' [data-h~="'+cle+'"]'); }
+  if(cible){ try{ cible.scrollIntoView({ block:'center', behavior:'smooth' }); }catch(e){} cible.classList.add('ff-flash'); setTimeout(()=>{ try{ cible.classList.remove('ff-flash'); }catch(e){} }, 1300); }
 }
 
 // Contacts Brand à notifier pour un événement : {contactBrand, contactBrand2} dédupliqués,
@@ -8061,7 +8087,7 @@ function renderFeuilleSurface(id){
   const barreAide=verrou
     ? `<div class="ff-annot">🔒 Texte verrouillé — sélectionne un passage dans le texte, puis : <button class="ab" onclick="feuilleSuggerer('${id}','barrer')">Barrer</button><button class="ab" onclick="feuilleSuggerer('${id}','ajouter')">Ajouter</button><button class="ab" onclick="feuilleSuggerer('${id}','commenter')">Commenter</button><button class="ab vl" onclick="feuilleSuggerer('${id}','valide')">✓ Je valide</button> <span>· les médias restent libres</span></div>`
     : `<div class="ff-aide"><span class="g"><b>⊙ Écris</b> directement sur la page (collage et annulation comme un traitement de texte).</span><span class="g"><b>⊙ Poser un élément</b> : sélectionne un passage — le menu de types sort là.</span></div>`;
-  const suggcol=verrou?`<div class="ff-suggcol">
+  const suggcol=verrou?`<div class="ff-suggcol" data-col="chefs">
       <div class="ff-shead"><b>Suggestions des chefs (${feEnAttente(M.journal,M.decisions).length})</b><button onclick="feuilleToutAccepter('${id}')" style="font:inherit;font-size:11px;padding:3px 9px;border-radius:6px;border:1px solid var(--ff-blue);background:none;color:var(--ff-blue);cursor:pointer">Tout accepter</button></div>
       <div class="ff-legend"><span><i style="background:var(--alerte)"></i>barrer</span><span><i style="background:var(--green)"></i>ajouter</span><span><i style="background:var(--amber)"></i>commenter</span></div>
       <div style="font-size:11px;color:#99A0AF;margin-bottom:10px">Survole une suggestion : son passage s'allume dans le texte.</div>
@@ -8091,17 +8117,26 @@ function renderFeuilleSurface(id){
       <span class="ff-bsep"></span>${b(`feRicheListe('${id}','ul')`,'Liste à puces','•')}${b(`feRicheListe('${id}','check')`,'Liste à cocher','☐')}${b(`feRicheListe('${id}','ol')`,'Liste numérotée','1.')}
       <span class="ff-bsep"></span>${b(`feRicheRetrait('${id}',1)`,'Retrait','⇥|')}${b(`feRicheRetrait('${id}',-1)`,'Diminuer le retrait','|⇤')}${b(`feRicheEffacer('${id}')`,'Effacer la mise en forme','✕')}
     </div>` : '';
-  const center=`<div class="ff-center">
+  const center=`<div class="ff-center" data-col="texte">
       <div class="ff-infobar" id="feuille-info-${id}"><span id="feuille-infon-${id}">${_feInfobarHTML(id)}</span>${verrou?'':`<span class="ff-sp" style="flex:1"></span><button class="ff-bascule" id="feuille-bascule-${id}" onclick="feuilleToggleEtiquettes('${id}')">${_feEtiquettes[id]?'🏷 Avec étiquettes':'📄 Texte propre'}</button>`}</div>
       ${barre}${barreAide}
       ${pageHtml}
       ${palette}${musique}
     </div>`;
-  const right=`<div class="ff-right"><div class="count">${verrou?'<b style="color:#1E2230">Éléments proposés</b> · ':''}<span id="feuille-infor-${id}">${_feInfobarHTML(id)}</span></div><div id="feuille-els-${id}"></div></div>`;
-  wrap.innerHTML = suggcol + center + right;
+  const right=`<div class="ff-right" data-col="elements"><div class="count">${verrou?'<b style="color:#1E2230">Éléments proposés</b> · ':''}<span id="feuille-infor-${id}">${_feInfobarHTML(id)}</span></div><div id="feuille-els-${id}"></div></div>`;
+  // mobile (B-mobile) : 3 onglets Texte / Éléments(n) / Chefs(n). Affichés seulement en dessous de 760px (CSS).
+  const nEls=(M.elements||[]).length, nChefs=(M.journal||[]).filter(e=>FE_SUGG.has(e.type)).length;
+  const tabs=`<div class="ff-tabs" id="feuille-tabs-${id}">`
+    + `<button type="button" data-ft="texte" onclick="feuilleTab('${id}','texte')">Texte</button>`
+    + `<button type="button" data-ft="elements" onclick="feuilleTab('${id}','elements')">Éléments (${nEls})</button>`
+    + (verrou?`<button type="button" data-ft="chefs" onclick="feuilleTab('${id}','chefs')">Chefs (${nChefs})</button>`:'')
+    + `</div>`;
+  wrap.innerHTML = tabs + suggcol + center + right;
+  const _win=document.getElementById('feuille-fenetre'); if(_win && !_win.dataset.ftab) _win.dataset.ftab='texte';
+  _feMajTabs(id);
   if(riche){
     const ed=document.getElementById('feuille-rich-'+id); if(ed) ed.addEventListener('input', ()=>feRicheInput(id));
-    _feRenderEls(id); _feInfobar(id);   // B2 : colonne droite _feRicheMarks(id); + compteurs (marques = B4) ; pas de calque ni de textarea
+    _feRenderEls(id); _feInfobar(id); _feRicheMarks(id);   // B2/B4 : colonne droite + compteurs + marques ; pas de calque ni de textarea
   } else {
     const _ta=_feuilleTA(id); if(_ta) _feAutosize(_ta);
     _feRenderMots(id); _feRenderEls(id); _feRenderMarks(id); if(verrou){ _feRenderSugg(id); _feRenderJournal(id); }
@@ -8187,7 +8222,7 @@ function _feRenderEls(id){
     const col=_feCol[e.type]||'#888', regime=FE_REGIMES.has(e.type), aLien=FE_LIEN.has(e.type), curation=e.type==='Texte curation';
     const vign=e.type==='Vidéo'?'vidéo':e.type==='Photo'?'photo':e.type==='Facecam'?'cam':regime?'régime':curation?'texte':'accroche';
     return `<div class="ff-card${regime?' regime':''}" data-h="${e.cle}" style="border-left:3px solid ${col}">
-      <div class="fr"><div class="vign">${vign}</div><div class="meta"><div class="sur"><strong style="color:${col}">${escapeHtml(e.type)} ${num}</strong> · sur « ${apercu} »</div>${(e.legende&&!curation)?`<div class="lg">${escapeHtml(e.legende)}</div>`:''}</div>
+      <div class="fr"><div class="vign">${vign}</div><div class="meta"><div class="sur"><strong style="color:${col}">${escapeHtml(e.type)} ${num}</strong> · sur « ${apercu} »</div>${(e.legende&&!curation)?`<div class="lg">${escapeHtml(e.legende)}</div>`:''}<button type="button" class="ff-voir" onclick="feuilleVoir('${id}','${e.cle}')">↑ voir dans le texte</button></div>
         ${verrou?'':`<button type="button" class="ret" onclick="feuilleElementSuppr('${id}','${e.cle}')" title="Retirer">retirer</button>`}</div>
       ${(!verrou&&aLien)?`<input type="url" value="${escapeHtml(e.lien)}" placeholder="${_feLibLien(e.type)}" oninput="feuilleElementChamp('${id}','${e.cle}','lien',this.value)" style="width:100%;margin-top:6px">`:''}
       ${(!verrou&&curation)?`<textarea placeholder="texte de curation…" oninput="feuilleElementChamp('${id}','${e.cle}','legende',this.value)" style="width:100%;margin-top:6px;min-height:46px;resize:vertical">${escapeHtml(e.legende)}</textarea>`:''}
