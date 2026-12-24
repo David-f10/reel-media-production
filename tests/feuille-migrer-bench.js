@@ -7,7 +7,7 @@
 //   #5 types anciens migrés (Chiffre/Citation → Texte curation, Fiche → accroche)
 
 const path = require('path');
-const { migrerV1V2 } = require(path.join(__dirname, '..', 'netlify', 'functions', '_feuille_format.js'));
+const { migrerV1V2 } = require(path.join(__dirname, '..', 'ff-format.js'));
 
 let fails = 0;
 const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗ ') + n + (c ? '' : '\x1b[0m')); if (!c) fails++; };

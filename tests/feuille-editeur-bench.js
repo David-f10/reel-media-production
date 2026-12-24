@@ -65,10 +65,10 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
       const blocs = feDomBlocs(ed2);
       const tn2 = document.createTreeWalker(blocs[1], NodeFilter.SHOW_TEXT).nextNode();
       const offDebutB2 = feRangeVersOffset(ed2, tn2, 0);     // « le maire »(8) + \n = 9
-      const back = feOffsetVersRange(ed2, 9);                 // doit revenir dans le bloc 2
+      const back = feOffsetVersPosition(ed2, 9);                 // doit revenir dans le bloc 2
       out.selOffset = offDebutB2 === 9 && blocs[1].contains(back.node) && back.offset === 0;
       // offset au milieu de « inaugure » (9 + 3 = 12 → après « ina »)
-      const mid = feOffsetVersRange(ed2, 12);
+      const mid = feOffsetVersPosition(ed2, 12);
       out.selMid = mid.node.nodeValue === 'inaugure' && mid.offset === 3;
 
       // #4 ancrage : élément sur « la salle » (mots 3-4). On insère un mot en tête → feReancrer le suit.
