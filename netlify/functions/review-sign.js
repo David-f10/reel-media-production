@@ -54,8 +54,16 @@ exports.handler = async (event) => {
     return { statusCode: 500, headers, body: JSON.stringify({ ok: false, error: 'REVIEW_SIGN_SECRET manquant' }) };
   }
 
+  // Lot 3a — lien séquencier signé PAR CHEF : prénom + lane 'sequencier' + TTL COURT, bornés côté serveur
+  // (jamais la confiance au navigateur). audience sur liste blanche ; ttlJours clampé ; absents → défauts (lien
+  // client montage inchangé : ni prénom, ni lane, TTL 365 par défaut dans signReview).
+  const prenom = String(body.prenom || '').slice(0, 80);
+  const audience = body.audience === 'sequencier' ? 'sequencier' : '';
+  let ttlJours = parseInt(body.ttlJours, 10);
+  if (!(Number.isInteger(ttlJours) && ttlJours >= 1 && ttlJours <= 365)) ttlJours = undefined; // → défaut (365) dans signReview
+
   try {
-    const t = signReview({ code, sujetId, média: String(body.média || 'Réel Média') });
+    const t = signReview({ code, sujetId, média: String(body.média || 'Réel Média'), prenom, audience, ttlJours });
     return { statusCode: 200, headers, body: JSON.stringify({ ok: true, t }) };
   } catch (e) {
     return { statusCode: 500, headers, body: JSON.stringify({ ok: false, error: 'Signature impossible' }) };

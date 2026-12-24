@@ -1476,7 +1476,7 @@ function openDetail(id, forcePadOpen=false){
     </div>
     <div class="field" id="feuille-wrap-${id}" style="margin-bottom:12px">
       <div class="field-label" style="margin-bottom:6px">Séquencier dans HAVANA</div>
-      <div id="feuille-fiche-${id}"><button type="button" class="nav-btn" onclick="ouvrirFenetreFeuille('${id}')" style="width:100%;font-size:13px;padding:9px 12px">✍ Écrire le séquencier</button></div>
+      <div id="feuille-fiche-${id}"><div style="display:flex;gap:6px"><button type="button" class="nav-btn" onclick="ouvrirFenetreFeuille('${id}')" style="flex:1;font-size:13px;padding:9px 12px">✍ Écrire le séquencier</button>${SEQ_PARTAGE?`<button type="button" class="nav-btn" onclick="copierLienSequencier('${id}')" title="Copier le lien de relecture pour le chef" style="font-size:13px;padding:9px 12px;white-space:nowrap">🔗 Lien chef</button>`:''}</div></div>
     </div>
     ${s.format==='Brand' ? `
       <div class="brand-seq-actions" style="display:flex;gap:8px;margin-bottom:4px;flex-wrap:wrap">
@@ -2075,6 +2075,68 @@ function chefParDefaut(){
 // Noms des Chefs (source unique pour les sélecteurs), triés — miroir de journMonteursNoms().
 function chefsNoms(){
   return equipe.filter(m => m.role === 'Chef').map(m => m.nom).filter(Boolean).sort((a,b) => a.localeCompare(b,'fr'));
+}
+
+// ─── LOT 3a — PARTAGE DU SÉQUENCIER PAR LIEN (signé PAR CHEF, TTL court) ───
+// ⛔ DRAPEAU : la page du chef (sequencier.html) arrive au lot 3b, construite EN DERNIER sur le format final. Tant
+//    qu'elle n'existe pas, un bouton visible = lien mort. On pose donc toute la mécanique ici, prouvée par banc, mais
+//    les boutons CACHÉS. Le lot 3b passera SEQ_PARTAGE à true (et rien d'autre côté lien).
+const SEQ_PARTAGE = false;
+
+// Signe un lien séquencier POUR UN CHEF (prénom dans le jeton) via review-sign — la clé HMAC ne touche jamais le
+// navigateur. TTL 7 jours passé À L'APPEL. Page cible = sequencier.html (lot 3b). Renvoie '' si la signature échoue
+// (fail-closed : jamais de lien non signé diffusé).
+async function genererLienSequencier(sujetId, chefPrenom){
+  const s = sujets.find(x => x.id === sujetId); if(!s) return '';
+  const code = s.code || sujetId;
+  const base = window.location.origin + window.location.pathname.replace('index.html','');
+  let t = '';
+  try {
+    const res = await fetch('/.netlify/functions/review-sign', {
+      method:'POST',
+      headers:{'Content-Type':'application/json', 'x-rm-id':(currentUser&&currentUser.id)||'', 'x-rm-code':localStorage.getItem('rm-code')||''},
+      body: JSON.stringify({ sujetId, code, média: s.média || 'Réel Média', prenom: chefPrenom, audience:'sequencier', ttlJours:7 })
+    });
+    const d = await res.json().catch(()=>({}));
+    if(res.ok && d.ok && d.t) t = d.t;
+  } catch(_){}
+  if(!t) return '';
+  return `${base}sequencier.html?code=${encodeURIComponent(code)}&t=${encodeURIComponent(t)}`;
+}
+
+// Copier le lien séquencier : un seul chef → silencieux (chefParDefaut) ; plusieurs → menu (jamais deviné). Puis
+// signe, copie, et déclenche la notif AU CHEF VISÉ (même mécanique createNotif que « Lien sequencier »).
+async function copierLienSequencier(sujetId, chefForce){
+  const chefs = chefsNoms();
+  if(!chefForce && chefs.length > 1){ _choisirChefSequencier(sujetId, chefs); return; }
+  const chef = chefForce || chefParDefaut();
+  if(!chef){ toast('Aucun chef dans l\'équipe — ajoute-en un','err'); return; }
+  const lien = await genererLienSequencier(sujetId, chef);
+  if(!lien){ toast('Impossible de générer le lien signé — réessaie','err'); return; }
+  try{ await navigator.clipboard.writeText(lien); toast('Lien séquencier copié pour '+chef+' 🔗','ok'); }
+  catch(e){ toast('Lien prêt pour '+chef,'ok'); }
+  const s = sujets.find(x => x.id === sujetId);
+  if(chef && currentUser && chef !== currentUser.nom){
+    await avecLotNotifs(async () => { await createNotif('nouveau_sujet', sujetId, s?.code||'', s?.titre||'', chef, currentUser.nom,
+      `${currentUser.nom} t'a partagé le séquencier de ${s?.code||''} à relire`, s?.média); });
+    loadNotifs();
+  }
+}
+
+// Menu de choix du chef quand l'équipe en a plusieurs (jamais deviné).
+function _choisirChefSequencier(sujetId, chefs){
+  const ov = document.createElement('div'); ov.style.cssText='position:fixed;inset:0;z-index:10090;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center';
+  ov.innerHTML = `<div style="background:var(--bg3);border:1px solid var(--border);border-radius:var(--r);padding:20px;min-width:260px;max-width:340px">
+    <div style="font-weight:600;color:var(--text);margin-bottom:4px">Partager le séquencier</div>
+    <div style="font-size:12px;color:var(--text2);margin-bottom:14px">Pour quel chef signer le lien ?</div>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      ${chefs.map(c => `<button type="button" class="nav-btn" data-chef="${escapeHtml(c)}" style="width:100%;text-align:left">${escapeHtml(c)}</button>`).join('')}
+    </div>
+    <div style="text-align:right;margin-top:12px"><button type="button" class="nav-btn" data-annuler="1" style="font-size:12px">Annuler</button></div>
+  </div>`;
+  ov.addEventListener('click', (e)=>{ if(e.target===ov || e.target.dataset.annuler){ ov.remove(); return; }
+    const b = e.target.closest('button[data-chef]'); if(!b) return; const chef=b.dataset.chef; ov.remove(); copierLienSequencier(sujetId, chef); });
+  document.body.appendChild(ov);
 }
 
 // Contacts Brand à notifier pour un événement : {contactBrand, contactBrand2} dédupliqués,
@@ -7640,6 +7702,7 @@ async function feuilleFicheEtat(id){
       <div style="font-size:13px;font-weight:600;color:var(--text)">${escapeHtml(titre)}</div>
       <div style="font-size:11px;color:var(--text2);font-family:var(--mono)">${nMots} mot${nMots>1?'s':''} · ${_feDuree(texte)} · ${nEl} élément${nEl>1?'s':''}</div>
     </div>
+    ${SEQ_PARTAGE?`<button type="button" class="nav-btn" onclick="copierLienSequencier('${id}')" title="Copier le lien de relecture pour le chef" style="font-size:12px;padding:6px 10px;flex:none">🔗</button>`:''}
     <button type="button" class="nav-btn" onclick="ouvrirFenetreFeuille('${id}')" style="font-size:12px;padding:6px 12px;flex:none">Ouvrir</button>
   </div>`;
 }
@@ -7660,6 +7723,7 @@ function ouvrirFenetreFeuille(id){
       <span class="ff-etat" id="feuille-stat-${id}"></span>
       <span class="ff-sp"></span>
       <div class="ff-taille" title="Taille du texte"><button type="button" onclick="feuilleTaille('${id}',-1)" aria-label="Réduire">A−</button><span class="lbl" id="feuille-taille-lbl">${_feTailleGet()}%</span><button type="button" onclick="feuilleTaille('${id}',1)" aria-label="Agrandir">A+</button></div>
+      ${SEQ_PARTAGE?`<button class="ff-tbtn" onclick="copierLienSequencier('${id}')" title="Copier le lien de relecture pour le chef">🔗 Lien chef</button>`:''}
       <button class="ff-tbtn rouge" id="feuille-btn-rel-${id}" onclick="feuilleBoutonRelecture('${id}')">Relecture des chefs</button>
       <button class="ff-tbtn" onclick="fermerFenetreFeuille()">Fermer</button>
     </div>
