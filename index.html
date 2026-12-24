@@ -96,6 +96,14 @@
 .ff-win .ff-rich ul,.ff-win .ff-rich ol{margin:0;padding-left:1.5em}
 .ff-win .ff-rich ul.ff-check{list-style:none;padding-left:1.5em}
 .ff-win .ff-rich ul.ff-check>li::before{content:"\2610 ";margin-left:-1.4em;color:#5A6072}
+/* B3 : barre d'outils de la surface riche — FIXE (sticky), tient sur 390px par défilement horizontal. */
+.ff-barre{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:2px;flex-wrap:nowrap;overflow-x:auto;background:#fff;border:1px solid #E4E6EC;border-radius:8px;padding:5px 6px;margin-bottom:10px}
+.ff-barre::-webkit-scrollbar{height:0}
+.ff-bt{flex:none;min-width:28px;height:28px;padding:0 6px;border:1px solid transparent;background:none;border-radius:6px;color:#3A3F4C;font:inherit;font-size:13px;cursor:pointer;line-height:1}
+.ff-bt:hover{background:#F0F2F5;border-color:#E4E6EC}
+.ff-bsel{flex:none;height:28px;border:1px solid #E4E6EC;background:#fff;border-radius:6px;color:#3A3F4C;font:inherit;font-size:12px;padding:0 6px;cursor:pointer;max-width:120px}
+.ff-bsep{flex:none;width:1px;height:18px;background:#E4E6EC;margin:0 3px}
+.ff-barre .ff-tpct{flex:none;font-size:11px;color:#5A6072;min-width:34px;text-align:center}
 .ff-bg{position:absolute;inset:0;z-index:1;color:#23283a;pointer-events:none;overflow:hidden}
 .ff-bg .w{border-radius:2px}
 .ff-bg .vide{color:#99A0AF}
@@ -2185,7 +2193,12 @@ async function exporterSequencierJSON(id){
 const FE_BLOCS_LISTE = new Set(['ul', 'ol', 'check']);
 function _feRunHtml(r){ let h = escapeHtml(r && r.t != null ? String(r.t) : ''); if(r && r.u) h = '<u>'+h+'</u>'; if(r && r.i) h = '<i>'+h+'</i>'; if(r && r.b) h = '<b>'+h+'</b>'; return h; }
 function _feRunsHtml(runs){ const a = (runs && runs.length) ? runs : [{t:''}]; const s = a.map(_feRunHtml).join(''); return s || '<br>'; }
-function _feAlignStyle(b){ return (b.align && b.align !== 'left') ? ` style="text-align:${b.align}"` : ''; }
+// style d'un bloc : alignement (text-align) + retrait (padding-left, en niveaux). data-indent porte le niveau.
+function _feBlocAttrs(b){
+  let st = ''; if(b.align && b.align !== 'left') st += 'text-align:'+b.align+';';
+  const ind = (b.indent|0); if(ind > 0) st += 'padding-left:'+(ind*1.6)+'em;';
+  return (ind > 0 ? ' data-indent="'+ind+'"' : '') + (st ? ' style="'+st+'"' : '');
+}
 // v2 → HTML pour un contenteditable. Les items de liste consécutifs de MÊME type sont groupés dans un seul <ul>/<ol>.
 function feEditeurHtml(v2){
   const bs = (v2 && v2.blocks) || []; let html = '', i = 0;
@@ -2194,12 +2207,12 @@ function feEditeurHtml(v2){
     if(FE_BLOCS_LISTE.has(b.type)){
       const tag = b.type === 'ol' ? 'ol' : 'ul', cls = b.type === 'check' ? ' class="ff-check"' : '';
       html += '<' + tag + cls + '>';
-      while(i < bs.length && bs[i].type === b.type){ const x = bs[i]; html += '<li data-bid="'+escapeHtml(x.id||'')+'"'+_feAlignStyle(x)+'>'+_feRunsHtml(x.runs)+'</li>'; i++; }
+      while(i < bs.length && bs[i].type === b.type){ const x = bs[i]; html += '<li data-bid="'+escapeHtml(x.id||'')+'"'+_feBlocAttrs(x)+'>'+_feRunsHtml(x.runs)+'</li>'; i++; }
       html += '</' + tag + '>';
     } else {
       const tag = b.type === 'titre' ? 'h3' : 'p';
       const dt = b.type === 'titre' ? ' data-t="titre"' : (b.type === 'question' ? ' data-t="question"' : '');
-      html += '<' + tag + ' data-bid="'+escapeHtml(b.id||'')+'"'+dt+_feAlignStyle(b)+'>'+_feRunsHtml(b.runs)+'</'+tag+'>'; i++;
+      html += '<' + tag + ' data-bid="'+escapeHtml(b.id||'')+'"'+dt+_feBlocAttrs(b)+'>'+_feRunsHtml(b.runs)+'</'+tag+'>'; i++;
     }
   }
   return html || '<p><br></p>';
@@ -2228,8 +2241,8 @@ function _feRunsDuDom(el){
 // DOM (contenteditable) → v2. Les enfants directs sont les blocs ; une <ul>/<ol> éclate en un bloc par <li>.
 function feDomVersV2(editorEl){
   const blocks = [];
-  const pousser = (el) => { const align = (el.style && el.style.textAlign) || '';
-    blocks.push({ id: (el.getAttribute && el.getAttribute('data-bid')) || '', type: _feTypeDeBloc(el), ...(align && align !== 'left' ? { align } : {}), runs: _feRunsDuDom(el) }); };
+  const pousser = (el) => { const align = (el.style && el.style.textAlign) || ''; const ind = parseInt((el.getAttribute && el.getAttribute('data-indent')) || '0', 10) || 0;
+    blocks.push({ id: (el.getAttribute && el.getAttribute('data-bid')) || '', type: _feTypeDeBloc(el), ...(align && align !== 'left' ? { align } : {}), ...(ind > 0 ? { indent: ind } : {}), runs: _feRunsDuDom(el) }); };
   editorEl.childNodes.forEach(n => { if(n.nodeType !== 1) return;
     if(n.tagName === 'UL' || n.tagName === 'OL') n.querySelectorAll(':scope > li').forEach(pousser);
     else pousser(n);
@@ -2301,6 +2314,36 @@ function feRicheInput(id){
   _feRenderEls(id); _feInfobar(id);
   // ⚠️ B2 : pas de feuilleBrouillon ici — la surface riche n'enregistre pas encore (persistance = étape dédiée).
 }
+
+// ─── ROUTE B / lot B3 — LA BARRE D'OUTILS (sur la surface riche). AUCUNE action ne change le TEXTE (ni donc la
+//     projection) : elles changent le style ou la structure → les éléments ne bougent pas. On re-sérialise les blocs
+//     + on rafraîchit colonne droite/compteurs après chaque action. Pas de barré/couleur/surligneur (collisions). ───
+function _feRicheEd(id){ return document.getElementById('feuille-rich-'+id); }
+function _feRichePost(id){ const ed=_feRicheEd(id); if(!ed) return; _feuilleBlocs[id]=feDomVersV2(ed).blocks; _feRenderEls(id); _feInfobar(id); }
+function _feRicheCaret(ed){ const s=getSelection(); if(!s||!s.rangeCount) return 0; const r=s.getRangeAt(0); return feRangeVersOffset(ed, r.startContainer, r.startOffset); }
+function _feRichePlacer(ed, off){ try{ const p=feOffsetVersPosition(ed, off), r=document.createRange(); r.setStart(p.node, p.offset); r.collapse(true); const s=getSelection(); s.removeAllRanges(); s.addRange(r); }catch(e){} ed.focus(); }
+function _feRicheIdxBloc(ed){ const s=getSelection(); if(!s||!s.rangeCount) return -1; const n=s.getRangeAt(0).startContainer, blocs=feDomBlocs(ed); for(let i=0;i<blocs.length;i++) if(blocs[i]===n||blocs[i].contains(n)) return i; return -1; }
+// inline (gras/ital/soul) et alignement : via execCommand, le DOM change sur place, le caret est gardé par le navigateur.
+function feRicheInline(id, cmd){ const ed=_feRicheEd(id); if(!ed) return; ed.focus(); try{ document.execCommand(cmd, false, null); }catch(e){} _feRichePost(id); }
+function feRicheAlign(id, a){ const ed=_feRicheEd(id); if(!ed) return; ed.focus(); try{ document.execCommand('justify'+a, false, null); }catch(e){} _feRichePost(id); }
+function feRicheListe(id, kind){ const ed=_feRicheEd(id); if(!ed) return; ed.focus();
+  try{ document.execCommand(kind==='ol'?'insertOrderedList':'insertUnorderedList', false, null); }catch(e){}
+  if(kind==='check'){ const s=getSelection(); let n=s&&s.rangeCount?s.getRangeAt(0).startContainer:null; while(n&&n!==ed){ if(n.tagName==='UL'){ n.classList.add('ff-check'); break; } n=n.parentNode; } }
+  _feRichePost(id); }
+// style de LIGNE (Normal/Titre/Question) + retrait + effacer : on met à jour le bloc dans _feuilleBlocs, on re-rend
+// le contenteditable, et on replace le caret à son offset (le texte ne change pas → même offset).
+function feRicheLigne(id, type){ const ed=_feRicheEd(id); if(!ed) return; _feuilleBlocs[id]=feDomVersV2(ed).blocks;
+  const off=_feRicheCaret(ed), idx=_feRicheIdxBloc(ed); if(idx<0) return;
+  _feuilleBlocs[id][idx].type=type;
+  ed.innerHTML=feEditeurHtml({blocks:_feuilleBlocs[id]}); _feRichePlacer(ed, off); _feRichePost(id); }
+function feRicheRetrait(id, sens){ const ed=_feRicheEd(id); if(!ed) return; _feuilleBlocs[id]=feDomVersV2(ed).blocks;
+  const off=_feRicheCaret(ed), idx=_feRicheIdxBloc(ed); if(idx<0) return; const b=_feuilleBlocs[id][idx];
+  b.indent=Math.max(0, Math.min(6, (b.indent|0)+sens)); if(!b.indent) delete b.indent;
+  ed.innerHTML=feEditeurHtml({blocks:_feuilleBlocs[id]}); _feRichePlacer(ed, off); _feRichePost(id); }
+function feRicheEffacer(id){ const ed=_feRicheEd(id); if(!ed) return; ed.focus(); try{ document.execCommand('removeFormat', false, null); }catch(e){}
+  _feuilleBlocs[id]=feDomVersV2(ed).blocks; const off=_feRicheCaret(ed), idx=_feRicheIdxBloc(ed);
+  if(idx>=0){ const b=_feuilleBlocs[id][idx]; b.type='p'; delete b.align; delete b.indent; }
+  ed.innerHTML=feEditeurHtml({blocks:_feuilleBlocs[id]}); _feRichePlacer(ed, off); _feRichePost(id); }
 
 // Contacts Brand à notifier pour un événement : {contactBrand, contactBrand2} dédupliqués,
 // privés de ceux déjà notifiés par ailleurs dans le même événement (dejaNotifies = auteur, et
@@ -7615,6 +7658,7 @@ function feuilleTaille(id, delta){
   try{ localStorage.setItem('feuille-taille', String(pct)); }catch(e){}
   _feTailleAppliquer(pct);
   const lbl=document.getElementById('feuille-taille-lbl'); if(lbl) lbl.textContent=pct+'%';
+  try{ document.querySelectorAll('.ff-tpct').forEach(e=>e.textContent=pct+'%'); }catch(e){}   // B3 : % dans la barre d'outils riche
   const ta=_feuilleTA(id); if(ta) _feAutosize(ta); _feRenderMarks(id); _feMenuCacher();   // reflow → ré-ajuste la hauteur, redessine les marques
 }
 // infobar : nombre d'éléments + durée estimée (lot 6, validée). Recalculée en place à chaque frappe, sans re-render global.
@@ -7978,9 +8022,19 @@ function renderFeuilleSurface(id){
         <textarea id="feuille-ta-${id}" class="ff-ed" ${verrou?'readonly':''} placeholder="Écrire le séquencier ici…" oninput="feuilleEditInput(this,'${id}')" onmouseup="feuilleSelMenu('${id}')" onkeyup="feuilleSelMenu('${id}')">${escapeHtml(M.texte)}</textarea>
         <div id="feuille-marks-${id}" class="ff-marks"></div>
       </div>`;
+  // B3 : barre d'outils FIXE (sticky) sur la surface riche. Normal▾ | A−%A+ | G I S | align | listes | retrait | effacer.
+  const b=(a,t,l)=>`<button type="button" class="ff-bt" onmousedown="event.preventDefault()" onclick="${a}" title="${t}">${l}</button>`;
+  const barre = riche ? `<div class="ff-barre">
+      <select class="ff-bsel" title="Style de ligne" onchange="feRicheLigne('${id}',this.value);this.selectedIndex=0"><option value="p">Normal ▾</option><option value="p">Normal</option><option value="titre">Titre de section</option><option value="question">Question</option></select>
+      <span class="ff-bsep"></span>${b(`feuilleTaille('${id}',-1)`,'Réduire','A−')}<span class="ff-tpct">${_feTailleGet()}%</span>${b(`feuilleTaille('${id}',1)`,'Agrandir','A+')}
+      <span class="ff-bsep"></span>${b(`feRicheInline('${id}','bold')`,'Gras','<b>G</b>')}${b(`feRicheInline('${id}','italic')`,'Italique','<i>I</i>')}${b(`feRicheInline('${id}','underline')`,'Souligné','<u>S</u>')}
+      <span class="ff-bsep"></span>${b(`feRicheAlign('${id}','Left')`,'Aligner à gauche','⇤')}${b(`feRicheAlign('${id}','Center')`,'Centrer','≡')}${b(`feRicheAlign('${id}','Right')`,'Aligner à droite','⇥')}
+      <span class="ff-bsep"></span>${b(`feRicheListe('${id}','ul')`,'Liste à puces','•')}${b(`feRicheListe('${id}','check')`,'Liste à cocher','☐')}${b(`feRicheListe('${id}','ol')`,'Liste numérotée','1.')}
+      <span class="ff-bsep"></span>${b(`feRicheRetrait('${id}',1)`,'Retrait','⇥|')}${b(`feRicheRetrait('${id}',-1)`,'Diminuer le retrait','|⇤')}${b(`feRicheEffacer('${id}')`,'Effacer la mise en forme','✕')}
+    </div>` : '';
   const center=`<div class="ff-center">
       <div class="ff-infobar" id="feuille-info-${id}"><span id="feuille-infon-${id}">${_feInfobarHTML(id)}</span>${verrou?'':`<span class="ff-sp" style="flex:1"></span><button class="ff-bascule" id="feuille-bascule-${id}" onclick="feuilleToggleEtiquettes('${id}')">${_feEtiquettes[id]?'🏷 Avec étiquettes':'📄 Texte propre'}</button>`}</div>
-      ${barreAide}
+      ${barre}${barreAide}
       ${pageHtml}
       ${palette}${musique}
     </div>`;
