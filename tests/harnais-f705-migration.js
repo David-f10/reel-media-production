@@ -16,7 +16,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { migrerV1V2 } = require(path.join(__dirname, '..', 'netlify', 'functions', '_feuille_format.js'));
+const { migrerV1V2 } = require(path.join(__dirname, '..', 'ff-format.js'));
 
 function lireJSON(p) {
   try { return JSON.parse(fs.readFileSync(p, 'utf8')); }

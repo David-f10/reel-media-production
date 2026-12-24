@@ -87,6 +87,15 @@
 .ff-win .ff-ed{position:relative;z-index:2;display:block;width:100%;min-height:360px;margin:0;border:0;resize:none;outline:none;background:transparent;color:transparent;caret-color:#23283a;overflow:hidden}
 .ff-win .ff-ed::selection{background:rgba(55,138,221,.22)}
 .ff-win .ff-ed[readonly]{caret-color:transparent;background:transparent}
+/* route B / B2 : surface riche (contenteditable). WYSIWYG — aucun marqueur. Titre/Question = vraie allure (gras,
+   encre forte / bleu), listes réelles. Styles d'affichage ; la couleur n'est PAS une option de la barre d'outils. */
+.ff-win .ff-rich{position:relative;z-index:2;min-height:360px;outline:none;font-size:var(--ff-fs,16px);line-height:2.05;letter-spacing:0;padding:24px 28px;color:#23283a;background:transparent;box-sizing:border-box}
+.ff-win .ff-rich h3{color:#15314A;font-size:1.08em;font-weight:600;margin:0}
+.ff-win .ff-rich p{margin:0}
+.ff-win .ff-rich p[data-t="question"]{color:#2F6DB0}
+.ff-win .ff-rich ul,.ff-win .ff-rich ol{margin:0;padding-left:1.5em}
+.ff-win .ff-rich ul.ff-check{list-style:none;padding-left:1.5em}
+.ff-win .ff-rich ul.ff-check>li::before{content:"\2610 ";margin-left:-1.4em;color:#5A6072}
 .ff-bg{position:absolute;inset:0;z-index:1;color:#23283a;pointer-events:none;overflow:hidden}
 .ff-bg .w{border-radius:2px}
 .ff-bg .vide{color:#99A0AF}
@@ -138,6 +147,7 @@
   crossorigin="anonymous"
 ></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="/ff-format.js"></script><!-- route B : convertisseur v1→v2 PARTAGÉ (window._FF), même source que les bancs serveur -->
 <link rel="stylesheet" href="/css/base.css">
 <link rel="stylesheet" href="/css/layout.css">
 <link rel="stylesheet" href="/css/components.css">
@@ -2169,7 +2179,7 @@ async function exporterSequencierJSON(id){
 // ROUTE B — NOYAU DE L'ÉDITEUR RICHE (lot B1). v2 ⇄ DOM (contenteditable) ⇄ PROJECTION ⇄ SÉLECTION.
 // ⛔ NON CÂBLÉ : fonctions pures côté navigateur, prouvées par banc. Rien de l'éditeur actuel (textarea + marqueurs)
 //    n'est touché ici — les 72 bancs de main restent verts. Les lots B2+ brancheront ces fonctions sur la surface.
-// Modèle v2 = _feuille_format.js (blocs/runs + projection plate) ; l'ancrage des éléments et des suggestions reste
+// Modèle v2 = ff-format.js (window._FF) (blocs/runs + projection plate) ; l'ancrage des éléments et des suggestions reste
 // sur la PROJECTION (feReancrer en mots), jamais sur l'arbre DOM. AUCUN marqueur (##, >, __) nulle part.
 // ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════
 const FE_BLOCS_LISTE = new Set(['ul', 'ol', 'check']);
@@ -2247,7 +2257,7 @@ function feRangeVersOffset(editorEl, node, off){
   return 0;
 }
 // offset de projection → position DOM {node, offset} (pour replacer le caret après un re-rendu). Clampe sur le bloc.
-function feOffsetVersRange(editorEl, offset){
+function feOffsetVersPosition(editorEl, offset){
   const blocs = feDomBlocs(editorEl); let total = 0;
   for(let i = 0; i < blocs.length; i++){
     const len = blocs[i].textContent.length;
@@ -2260,6 +2270,36 @@ function feOffsetVersRange(editorEl, offset){
     total += len + 1;
   }
   const last = blocs[blocs.length-1]; return last ? { node: last, offset: 0 } : { node: editorEl, offset: 0 };
+}
+
+// ─── ROUTE B / lot B2 — LA SURFACE CONTENTEDITABLE (derrière le drapeau FEUILLE_RICHE, éteint) ───
+// ⛔ DRAPEAU : la surface riche cohabite avec l'éditeur actuel (textarea + marqueurs) et ne s'active QUE pour le
+//    banc (window.__FEUILLE_RICHE__). Les utilisateurs gardent l'éditeur actuel → les 72 bancs de main restent verts.
+//    Les lots suivants ajoutent la barre d'outils (B3), les marques + la colonne droite re-câblées (B4) et le menu
+//    réduit (B5), puis on bascule le drapeau. B2 N'ENREGISTRE PAS encore (save v2 + archive v1 = étape dédiée, car
+//    feuille.js doit accepter v2) : les éditions de la surface riche vivent en mémoire.
+const FEUILLE_RICHE = false;
+function _feRicheActif(){ try { return FEUILLE_RICHE || !!window.__FEUILLE_RICHE__; } catch(e){ return FEUILLE_RICHE; } }
+const _feuilleBlocs = {};   // par sujetId : les blocs v2 (structure + contenu) — source de vérité de la surface riche
+// Initialise les blocs v2 depuis le modèle v1 courant (migration À LA LECTURE, en mémoire). M.texte devient la
+// PROJECTION propre (sans marqueurs) et M.elements est remappé → la colonne droite et les compteurs continuent de
+// lire M.elements sans rien savoir du contenteditable.
+function _feRicheInit(id){
+  const M = _feuilleModele[id]; if(!M) return;
+  const v2 = window._FF.migrerV1V2({ version:1, news:[{ texte: M.texte||'', elements: M.elements||[] }] });
+  _feuilleBlocs[id] = v2.blocks;
+  M.texte = v2.news[0].texte;           // projection propre (plus aucun marqueur)
+  M.elements = v2.news[0].elements;     // ancrage remappé sur la projection
+}
+// Frappe dans la surface riche : on NE RE-REND PAS le contenteditable (le navigateur gère le caret) ; on sérialise,
+// on recale l'ancrage sur la nouvelle projection (feReancrer en mots), et on rafraîchit colonne droite + compteurs.
+function feRicheInput(id){
+  const ed = document.getElementById('feuille-rich-'+id), M = _feuilleModele[id]; if(!ed || !M) return;
+  const v2 = feDomVersV2(ed); _feuilleBlocs[id] = v2.blocks;
+  const proj = feProjection(v2), anc = M.texte;
+  feReancrer({ texte: proj, elements: M.elements }, anc); M.texte = proj;
+  _feRenderEls(id); _feInfobar(id);
+  // ⚠️ B2 : pas de feuilleBrouillon ici — la surface riche n'enregistre pas encore (persistance = étape dédiée).
 }
 
 // Contacts Brand à notifier pour un événement : {contactBrand, contactBrand2} dédupliqués,
@@ -7876,6 +7916,7 @@ function fermerFenetreFeuille(){ const win=document.getElementById('feuille-fene
   if(win._resize) window.removeEventListener('resize', win._resize);
   if(win._scroll) window.removeEventListener('scroll', win._scroll, true);
   _feMenuCacher(); const _m=document.getElementById('feuille-menu'); if(_m) _m.remove();   // lot 8d : retire le menu
+  for(const k in _feuilleBlocs) delete _feuilleBlocs[k];   // route B : blocs re-migrés frais à la réouverture
   win.remove(); }
 // bouton « Relecture des chefs » : en relecture → clore ; sinon → dialogue « Envoyer aux chefs »
 function feuilleBoutonRelecture(id){ if(_feVerrou(id)) feuilleRelecture(id,false); else feuilleOuvrirEnvoi(id); }
@@ -7926,20 +7967,32 @@ function renderFeuilleSurface(id){
     </div>`:'';
   const palette='';   // lot 8d : plus de palette en pied — la déclaration se fait AU POINT DE SÉLECTION (feuilleSelMenu)
   const musique=verrou?'':`<div class="ff-musique"><div class="ml">🎵 Musique (lien, global sur tout le film — optionnel)</div><input type="url" id="feuille-mus-${id}" value="${escapeHtml(M.musique)}" placeholder="https://…" oninput="feuilleBrouillon('${id}')" onblur="feuilleMusique('${id}',this.value)"></div>`;
-  const center=`<div class="ff-center">
-      <div class="ff-infobar" id="feuille-info-${id}"><span id="feuille-infon-${id}">${_feInfobarHTML(id)}</span>${verrou?'':`<span class="ff-sp" style="flex:1"></span><button class="ff-bascule" id="feuille-bascule-${id}" onclick="feuilleToggleEtiquettes('${id}')">${_feEtiquettes[id]?'🏷 Avec étiquettes':'📄 Texte propre'}</button>`}</div>
-      ${barreAide}
-      <div class="ff-page">
+  // route B / B2 : la surface du journaliste devient un contenteditable (derrière le drapeau). Le chef (verrou) et
+  // l'éditeur actuel gardent le textarea + calque. La structure riche vit dans _feuilleBlocs (migrée à la lecture).
+  const riche = _feRicheActif() && !verrou;
+  if(riche && !_feuilleBlocs[id]) _feRicheInit(id);
+  const pageHtml = riche
+    ? `<div class="ff-page"><div id="feuille-rich-${id}" class="ff-rich" contenteditable="true" spellcheck="false">${feEditeurHtml({blocks:_feuilleBlocs[id]})}</div></div>`
+    : `<div class="ff-page">
         <div id="feuille-bg-${id}" class="ff-bg"></div>
         <textarea id="feuille-ta-${id}" class="ff-ed" ${verrou?'readonly':''} placeholder="Écrire le séquencier ici…" oninput="feuilleEditInput(this,'${id}')" onmouseup="feuilleSelMenu('${id}')" onkeyup="feuilleSelMenu('${id}')">${escapeHtml(M.texte)}</textarea>
         <div id="feuille-marks-${id}" class="ff-marks"></div>
-      </div>
+      </div>`;
+  const center=`<div class="ff-center">
+      <div class="ff-infobar" id="feuille-info-${id}"><span id="feuille-infon-${id}">${_feInfobarHTML(id)}</span>${verrou?'':`<span class="ff-sp" style="flex:1"></span><button class="ff-bascule" id="feuille-bascule-${id}" onclick="feuilleToggleEtiquettes('${id}')">${_feEtiquettes[id]?'🏷 Avec étiquettes':'📄 Texte propre'}</button>`}</div>
+      ${barreAide}
+      ${pageHtml}
       ${palette}${musique}
     </div>`;
   const right=`<div class="ff-right"><div class="count">${verrou?'<b style="color:#1E2230">Éléments proposés</b> · ':''}<span id="feuille-infor-${id}">${_feInfobarHTML(id)}</span></div><div id="feuille-els-${id}"></div></div>`;
   wrap.innerHTML = suggcol + center + right;
-  const _ta=_feuilleTA(id); if(_ta) _feAutosize(_ta);
-  _feRenderMots(id); _feRenderEls(id); _feRenderMarks(id); if(verrou){ _feRenderSugg(id); _feRenderJournal(id); }
+  if(riche){
+    const ed=document.getElementById('feuille-rich-'+id); if(ed) ed.addEventListener('input', ()=>feRicheInput(id));
+    _feRenderEls(id); _feInfobar(id);   // B2 : colonne droite + compteurs (marques = B4) ; pas de calque ni de textarea
+  } else {
+    const _ta=_feuilleTA(id); if(_ta) _feAutosize(_ta);
+    _feRenderMots(id); _feRenderEls(id); _feRenderMarks(id); if(verrou){ _feRenderSugg(id); _feRenderJournal(id); }
+  }
 }
 // cartes de suggestion (colonne gauche) : Accepter/Annuler actifs MÊME pendant la relecture (réf. LISEZMOI 7) ;
 // data-h = id de la suggestion → survol croisé avec son passage dans le texte.

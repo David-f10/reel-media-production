@@ -1,4 +1,4 @@
-// netlify/functions/_feuille_format.js
+// ff-format.js (à la racine : servi au navigateur en statique ET requis par node — module PARTAGÉ, cf. bas du fichier)
 // Lot « feuille-migrer » (fondation de la route B) — FORMAT v2 du séquencier + CONVERTISSEUR v1 → v2, DÉTERMINISTE.
 //
 // Pourquoi : la route B (éditeur riche, contenteditable) a besoin d'un modèle STRUCTURÉ (blocs/runs). Mais tout
@@ -121,4 +121,8 @@ function migrerV1V2(feuille) {
   };
 }
 
-module.exports = { migrerV1V2, migrerType, _runsDepuis, _mapMots };
+// Module PARTAGÉ (UMD) : requis côté serveur/bancs (module.exports) ET chargé côté navigateur (window._FF via
+// <script src="/ff-format.js">). Une seule source de vérité pour le convertisseur — pas de duplication, pas de dérive.
+const _FF = { migrerV1V2, migrerType, _runsDepuis, _mapMots };
+if (typeof module !== 'undefined' && module.exports) module.exports = _FF;
+else if (typeof window !== 'undefined') window._FF = _FF;
