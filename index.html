@@ -2165,6 +2165,103 @@ async function exporterSequencierJSON(id){
   }catch(e){ toast('Export impossible','err'); }
 }
 
+// ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════
+// ROUTE B — NOYAU DE L'ÉDITEUR RICHE (lot B1). v2 ⇄ DOM (contenteditable) ⇄ PROJECTION ⇄ SÉLECTION.
+// ⛔ NON CÂBLÉ : fonctions pures côté navigateur, prouvées par banc. Rien de l'éditeur actuel (textarea + marqueurs)
+//    n'est touché ici — les 72 bancs de main restent verts. Les lots B2+ brancheront ces fonctions sur la surface.
+// Modèle v2 = _feuille_format.js (blocs/runs + projection plate) ; l'ancrage des éléments et des suggestions reste
+// sur la PROJECTION (feReancrer en mots), jamais sur l'arbre DOM. AUCUN marqueur (##, >, __) nulle part.
+// ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════
+const FE_BLOCS_LISTE = new Set(['ul', 'ol', 'check']);
+function _feRunHtml(r){ let h = escapeHtml(r && r.t != null ? String(r.t) : ''); if(r && r.u) h = '<u>'+h+'</u>'; if(r && r.i) h = '<i>'+h+'</i>'; if(r && r.b) h = '<b>'+h+'</b>'; return h; }
+function _feRunsHtml(runs){ const a = (runs && runs.length) ? runs : [{t:''}]; const s = a.map(_feRunHtml).join(''); return s || '<br>'; }
+function _feAlignStyle(b){ return (b.align && b.align !== 'left') ? ` style="text-align:${b.align}"` : ''; }
+// v2 → HTML pour un contenteditable. Les items de liste consécutifs de MÊME type sont groupés dans un seul <ul>/<ol>.
+function feEditeurHtml(v2){
+  const bs = (v2 && v2.blocks) || []; let html = '', i = 0;
+  while(i < bs.length){
+    const b = bs[i];
+    if(FE_BLOCS_LISTE.has(b.type)){
+      const tag = b.type === 'ol' ? 'ol' : 'ul', cls = b.type === 'check' ? ' class="ff-check"' : '';
+      html += '<' + tag + cls + '>';
+      while(i < bs.length && bs[i].type === b.type){ const x = bs[i]; html += '<li data-bid="'+escapeHtml(x.id||'')+'"'+_feAlignStyle(x)+'>'+_feRunsHtml(x.runs)+'</li>'; i++; }
+      html += '</' + tag + '>';
+    } else {
+      const tag = b.type === 'titre' ? 'h3' : 'p';
+      const dt = b.type === 'titre' ? ' data-t="titre"' : (b.type === 'question' ? ' data-t="question"' : '');
+      html += '<' + tag + ' data-bid="'+escapeHtml(b.id||'')+'"'+dt+_feAlignStyle(b)+'>'+_feRunsHtml(b.runs)+'</'+tag+'>'; i++;
+    }
+  }
+  return html || '<p><br></p>';
+}
+// type d'un élément de bloc du DOM. Tolérant à la sortie d'execCommand (<h3>, <li> sous <ol>/<ul.ff-check>, <div>→p).
+function _feTypeDeBloc(el){
+  const tag = el.tagName;
+  if(tag === 'H3' || el.getAttribute('data-t') === 'titre') return 'titre';
+  if(el.getAttribute('data-t') === 'question') return 'question';
+  if(tag === 'LI'){ const p = el.parentElement; if(p && p.tagName === 'OL') return 'ol'; if(p && p.classList && p.classList.contains('ff-check')) return 'check'; return 'ul'; }
+  return 'p';
+}
+// runs d'un bloc : on marche les nœuds inline, l'état gras/ital/soul venant des ancêtres (<b>/<strong>, <i>/<em>, <u>).
+function _feRunsDuDom(el){
+  const runs = [];
+  (function walk(node, st){
+    if(node.nodeType === 3){ if(node.nodeValue) runs.push({ t: node.nodeValue, ...(st.b?{b:true}:{}), ...(st.i?{i:true}:{}), ...(st.u?{u:true}:{}) }); return; }
+    if(node.nodeType !== 1 || node.tagName === 'BR') return;
+    const t = node.tagName, s = { b: st.b || t==='B' || t==='STRONG', i: st.i || t==='I' || t==='EM', u: st.u || t==='U' };
+    node.childNodes.forEach(c => walk(c, s));
+  })(el, { b:false, i:false, u:false });
+  // fusionner les runs adjacents de même style
+  const out = []; for(const r of runs){ const l = out[out.length-1]; if(l && !!l.b===!!r.b && !!l.i===!!r.i && !!l.u===!!r.u) l.t += r.t; else out.push({ ...r }); }
+  return out.length ? out : [{ t:'' }];
+}
+// DOM (contenteditable) → v2. Les enfants directs sont les blocs ; une <ul>/<ol> éclate en un bloc par <li>.
+function feDomVersV2(editorEl){
+  const blocks = [];
+  const pousser = (el) => { const align = (el.style && el.style.textAlign) || '';
+    blocks.push({ id: (el.getAttribute && el.getAttribute('data-bid')) || '', type: _feTypeDeBloc(el), ...(align && align !== 'left' ? { align } : {}), runs: _feRunsDuDom(el) }); };
+  editorEl.childNodes.forEach(n => { if(n.nodeType !== 1) return;
+    if(n.tagName === 'UL' || n.tagName === 'OL') n.querySelectorAll(':scope > li').forEach(pousser);
+    else pousser(n);
+  });
+  if(!blocks.length) blocks.push({ type:'p', runs:[{t:''}] });
+  return { version:2, blocks };
+}
+// PROJECTION plate : concat du texte des runs, blocs joints par \n. AUCUN marqueur. C'est le support de l'ancrage.
+function feProjection(v2){ return ((v2 && v2.blocks) || []).map(b => (b.runs||[]).map(r => r.t==null ? '' : r.t).join('')).join('\n'); }
+// blocs DOM dans l'ordre du document (enfants directs non-liste + chaque <li>).
+function feDomBlocs(editorEl){ const out = []; editorEl.childNodes.forEach(n => { if(n.nodeType !== 1) return;
+  if(n.tagName === 'UL' || n.tagName === 'OL') n.querySelectorAll(':scope > li').forEach(li => out.push(li)); else out.push(n); }); return out; }
+// position DOM (node, off) → offset de CARACTÈRE dans la projection. On somme le texte des blocs précédents (+1 pour
+// le \n), puis le texte du bloc courant avant la position (mesuré par un Range → toString().length, robuste).
+function feRangeVersOffset(editorEl, node, off){
+  const blocs = feDomBlocs(editorEl);
+  for(let i = 0; i < blocs.length; i++){
+    if(blocs[i] === node || blocs[i].contains(node)){
+      let total = 0; for(let j = 0; j < i; j++) total += blocs[j].textContent.length + 1;
+      const r = document.createRange(); r.setStart(blocs[i], 0);
+      try { r.setEnd(node, off); } catch(e){ return total + blocs[i].textContent.length; }
+      return total + r.toString().length;
+    }
+  }
+  return 0;
+}
+// offset de projection → position DOM {node, offset} (pour replacer le caret après un re-rendu). Clampe sur le bloc.
+function feOffsetVersRange(editorEl, offset){
+  const blocs = feDomBlocs(editorEl); let total = 0;
+  for(let i = 0; i < blocs.length; i++){
+    const len = blocs[i].textContent.length;
+    if(offset <= total + len){
+      let local = offset - total, w = document.createTreeWalker(blocs[i], NodeFilter.SHOW_TEXT);
+      let tn = null, acc = 0;
+      while(w.nextNode()){ tn = w.currentNode; if(acc + tn.nodeValue.length >= local) return { node: tn, offset: Math.max(0, local - acc) }; acc += tn.nodeValue.length; }
+      return tn ? { node: tn, offset: tn.nodeValue.length } : { node: blocs[i], offset: 0 };
+    }
+    total += len + 1;
+  }
+  const last = blocs[blocs.length-1]; return last ? { node: last, offset: 0 } : { node: editorEl, offset: 0 };
+}
+
 // Contacts Brand à notifier pour un événement : {contactBrand, contactBrand2} dédupliqués,
 // privés de ceux déjà notifiés par ailleurs dans le même événement (dejaNotifies = auteur, et
 // chef/journaliste là où le site les notifie déjà — voir chaque appelant). Un seul point de
