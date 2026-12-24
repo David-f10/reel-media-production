@@ -21,12 +21,21 @@ function _secret() {
 }
 
 // Signe un lien pour (code, sujetId). Lève si le secret manque (fail-closed : jamais de lien non signé).
-function signReview({ code, sujetId, média, ttlJours = TTL_JOURS_DEFAUT }) {
+// Lot 3a (ADDITIF) : deux champs OPTIONNELS.
+//   p = prénom du chef visé (lien séquencier signé PAR CHEF — l'écriture en retour l'estampille depuis le jeton).
+//   a = lane (audience) : 'sequencier' marque un lien de la lane séquencier ; la fonction de la lane (lot 3b) exigera
+//       cette valeur, et la lane client (review.html) ne la pose pas → un jeton ne traverse pas d'une lane à l'autre.
+// ⛔ ttlJours est passé À L'APPEL (le lien chef demande 7 jours) ; TTL_JOURS_DEFAUT (365) reste le défaut des liens
+//    clients DÉJÀ émis — ne JAMAIS le baisser pour raccourcir le lien chef, ça les ferait tous expirer d'un coup.
+function signReview({ code, sujetId, média, prenom, audience, ttlJours = TTL_JOURS_DEFAUT }) {
   const secret = _secret();
   if (!secret) throw new Error('REVIEW_SIGN_SECRET manquant');
   if (!code || !sujetId) throw new Error('Paramètres manquants (code, sujetId)');
   const exp = Math.floor(Date.now() / 1000) + ttlJours * 86400;
-  const payload = Buffer.from(JSON.stringify({ c: String(code), i: String(sujetId), e: exp, m: String(média || 'Réel Média') })).toString('base64url');
+  const data = { c: String(code), i: String(sujetId), e: exp, m: String(média || 'Réel Média') };
+  if (prenom) data.p = String(prenom);
+  if (audience) data.a = String(audience);
+  const payload = Buffer.from(JSON.stringify(data)).toString('base64url');
   const sig = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
   return payload + '.' + sig;
 }
@@ -49,7 +58,9 @@ function verifyReview(token) {
     const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
     if (!data || typeof data.c !== 'string' || typeof data.i !== 'string' || typeof data.e !== 'number') return { ok: false };
     if (Math.floor(Date.now() / 1000) > data.e) return { ok: false }; // expiré
-    return { ok: true, code: data.c, sujetId: data.i, exp: data.e };
+    // p (prénom chef) et a (lane) : optionnels, renvoyés tels quels s'ils sont des chaînes (sinon vide).
+    return { ok: true, code: data.c, sujetId: data.i, exp: data.e,
+      prenom: typeof data.p === 'string' ? data.p : '', audience: typeof data.a === 'string' ? data.a : '' };
   } catch (e) {
     return { ok: false };
   }
