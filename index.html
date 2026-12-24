@@ -7948,8 +7948,12 @@ function feuilleFormater(id, kind){
   if(kind==='souligne'){
     if(a==null||a===b){ _feuilleStat(id,'sélectionne un passage à souligner'); return; }
     const lo=Math.min(a,b), hi=Math.max(a,b), sel=t.slice(lo,hi);
-    if(sel.length>=4 && sel.startsWith('__') && sel.endsWith('__')){ neuf=t.slice(0,lo)+sel.slice(2,-2)+t.slice(hi); selA=lo; selB=hi-4; }
-    else { neuf=t.slice(0,lo)+'__'+sel+'__'+t.slice(hi); selA=lo; selB=hi+4; }
+    // BASCULE robuste (pt 2) : retirer le souligné que la sélection contienne les marqueurs OU qu'ils l'ENTOURENT.
+    // À l'écran les __ sont visibles, donc le journaliste re-sélectionne le MOT (sans les __) : il faut alors
+    // détacher les __ voisins, sinon on ré-enveloppe et les marqueurs s'accumulent en ____ (cause du d____evenir).
+    if(sel.length>=4 && sel.startsWith('__') && sel.endsWith('__')){ neuf=t.slice(0,lo)+sel.slice(2,-2)+t.slice(hi); selA=lo; selB=hi-4; }   // sélection AVEC marqueurs
+    else if(t.slice(lo-2,lo)==='__' && t.slice(hi,hi+2)==='__'){ neuf=t.slice(0,lo-2)+sel+t.slice(hi+2); selA=lo-2; selB=hi-2; }           // marqueurs AUTOUR de la sélection
+    else { neuf=t.slice(0,lo)+'__'+sel+'__'+t.slice(hi); selA=lo; selB=hi+4; }                                                              // sinon : poser
   } else {
     const mk=kind==='titre'?'## ':'> ', other=kind==='titre'?'> ':'## ';
     const ls=t.lastIndexOf('\n', Math.min(a,b)-1)+1, le=t.indexOf('\n', ls), lineEnd=le<0?t.length:le;
