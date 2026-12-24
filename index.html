@@ -2139,6 +2139,32 @@ function _choisirChefSequencier(sujetId, chefs){
   document.body.appendChild(ov);
 }
 
+// ─── EXPORT JSON DU SÉQUENCIER (sauvegarde / mesure de migration) ───
+// Télécharge l'enveloppe stockée + le journal, via l'AUTH DE L'APP (_hdrsMembre : aucun secret affiché, aucune
+// console). Un clic → deux fichiers dans Téléchargements. Sert au harnais de mesure (tests/harnais-f705-migration.js)
+// AVANT l'éditeur. Visible seulement dans la fenêtre feuille, donc réservé à qui peut déjà ouvrir le séquencier.
+function _telechargerJSON(nom, obj){
+  const blob = new Blob([JSON.stringify(obj, null, 2)], {type:'application/json;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href=url; a.download=nom; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 1500);
+}
+async function exporterSequencierJSON(id){
+  const s = sujets.find(x => x.id === id); const code = (s && s.code) || id;
+  try{
+    const r = await fetch('/.netlify/functions/feuille?id='+encodeURIComponent(id), {headers:_hdrsMembre()});
+    const d = await r.json().catch(()=>({}));
+    if(!r.ok || !d.ok){ toast('Export impossible — réessaie','err'); return; }
+    _telechargerJSON('feuille-'+code+'.json', d.feuille || null);
+    try{
+      const rj = await fetch('/.netlify/functions/feuille?id='+encodeURIComponent(id)+'&journal=1', {headers:_hdrsMembre()});
+      const dj = await rj.json().catch(()=>({}));
+      if(rj.ok && dj.ok) _telechargerJSON('journal-'+code+'.json', dj.journal || []);
+    }catch(_){}
+    toast('Séquencier exporté en JSON (doc + journal) ⬇','ok');
+  }catch(e){ toast('Export impossible','err'); }
+}
+
 // Contacts Brand à notifier pour un événement : {contactBrand, contactBrand2} dédupliqués,
 // privés de ceux déjà notifiés par ailleurs dans le même événement (dejaNotifies = auteur, et
 // chef/journaliste là où le site les notifie déjà — voir chaque appelant). Un seul point de
@@ -7724,6 +7750,7 @@ function ouvrirFenetreFeuille(id){
       <span class="ff-sp"></span>
       <div class="ff-taille" title="Taille du texte"><button type="button" onclick="feuilleTaille('${id}',-1)" aria-label="Réduire">A−</button><span class="lbl" id="feuille-taille-lbl">${_feTailleGet()}%</span><button type="button" onclick="feuilleTaille('${id}',1)" aria-label="Agrandir">A+</button></div>
       ${SEQ_PARTAGE?`<button class="ff-tbtn" onclick="copierLienSequencier('${id}')" title="Copier le lien de relecture pour le chef">🔗 Lien chef</button>`:''}
+      <button class="ff-tbtn" onclick="exporterSequencierJSON('${id}')" title="Exporter ce séquencier en JSON (sauvegarde / mesure)">⬇ JSON</button>
       <button class="ff-tbtn rouge" id="feuille-btn-rel-${id}" onclick="feuilleBoutonRelecture('${id}')">Relecture des chefs</button>
       <button class="ff-tbtn" onclick="fermerFenetreFeuille()">Fermer</button>
     </div>
