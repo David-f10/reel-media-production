@@ -96,6 +96,29 @@
 .ff-win .ff-rich ul,.ff-win .ff-rich ol{margin:0;padding-left:1.5em}
 .ff-win .ff-rich ul.ff-check{list-style:none;padding-left:1.5em}
 .ff-win .ff-rich ul.ff-check>li::before{content:"\2610 ";margin-left:-1.4em;color:#5A6072}
+/* B3 : barre d'outils de la surface riche — FIXE (sticky), tient sur 390px par défilement horizontal. */
+.ff-barre{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:2px;flex-wrap:nowrap;overflow-x:auto;background:#fff;border:1px solid #E4E6EC;border-radius:8px;padding:5px 6px;margin-bottom:10px}
+.ff-barre::-webkit-scrollbar{height:0}
+.ff-bt{flex:none;min-width:28px;height:28px;padding:0 6px;border:1px solid transparent;background:none;border-radius:6px;color:#3A3F4C;font:inherit;font-size:13px;cursor:pointer;line-height:1}
+.ff-bt:hover{background:#F0F2F5;border-color:#E4E6EC}
+.ff-bsel{flex:none;height:28px;border:1px solid #E4E6EC;background:#fff;border-radius:6px;color:#3A3F4C;font:inherit;font-size:12px;padding:0 6px;cursor:pointer;max-width:120px}
+.ff-bsep{flex:none;width:1px;height:18px;background:#E4E6EC;margin:0 3px}
+.ff-barre .ff-tpct{flex:none;font-size:11px;color:#5A6072;min-width:34px;text-align:center}
+/* MOBILE : 3 onglets (cachés sur grand écran) + « voir dans le texte » + flash du passage. */
+.ff-tabs{display:none}
+.ff-voir{display:inline-block;margin-top:4px;font:inherit;font-size:11px;color:#378ADD;background:none;border:0;padding:0;cursor:pointer}
+.ff-flash{animation:ffFlash 1.3s ease-out}
+@keyframes ffFlash{0%,40%{background:rgba(55,138,221,.28);box-shadow:0 0 0 3px rgba(55,138,221,.28)}100%{background:transparent;box-shadow:none}}
+@media(max-width:760px){
+  .ff-win .ff-tabs{display:flex;gap:4px;padding:6px 10px;background:#fff;border-bottom:1px solid #E4E6EC;position:sticky;top:0;z-index:6}
+  .ff-win .ff-tabs button{flex:1;font:inherit;font-size:12px;padding:8px 6px;border:1px solid #E4E6EC;background:#F4F5F7;border-radius:7px;color:#3A3F4C;cursor:pointer}
+  .ff-win .ff-tabs button.on{background:#fff;border-color:#378ADD;color:#15314A;font-weight:600}
+  .ff-win .ff-body{display:block;overflow:auto}
+  .ff-win .ff-suggcol,.ff-win .ff-center,.ff-win .ff-right{width:100%!important;max-width:none;border-left:0;border-right:0;flex:none}
+  .ff-win[data-ftab="elements"] .ff-center,.ff-win[data-ftab="chefs"] .ff-center{display:none}
+  .ff-win:not([data-ftab="elements"]) .ff-right{display:none}
+  .ff-win:not([data-ftab="chefs"]) .ff-suggcol{display:none}
+}
 .ff-bg{position:absolute;inset:0;z-index:1;color:#23283a;pointer-events:none;overflow:hidden}
 .ff-bg .w{border-radius:2px}
 .ff-bg .vide{color:#99A0AF}
@@ -104,6 +127,8 @@
 .ff-marks{position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden}
 .ff-trait{position:absolute;width:3px;border-radius:2px}
 .ff-tag{position:absolute;font-size:9px;font-weight:700;letter-spacing:.03em;color:#fff;padding:0 5px;border-radius:3px;transform:translateY(-72%);white-space:nowrap;line-height:1.6}
+.ff-rtrait{position:absolute;height:2px;border-radius:2px;opacity:.85}  /* B4 : soulignement du passage d'un élément sur la surface riche */
+.ff-marks .ff-hot{box-shadow:0 0 0 2px rgba(0,0,0,.08)}  /* survol croisé : marque mise en évidence */
 .ff-bascule{font:inherit;font-size:11px;padding:3px 10px;border:1px solid #CDD1DB;border-radius:6px;background:#fff;color:#5A6072;cursor:pointer}
 /* lot 8d : menu de déclaration AU POINT DE SÉLECTION (plus de palette en pied). Position fixe calculée sur la sélection. */
 .ff-menu{position:fixed;z-index:10070;background:#fff;border:1px solid #E4E6EC;border-radius:8px;box-shadow:0 10px 28px rgba(20,25,40,.2);padding:4px;display:none;min-width:170px;max-height:calc(100vh - 16px);overflow-y:auto}
@@ -2185,7 +2210,12 @@ async function exporterSequencierJSON(id){
 const FE_BLOCS_LISTE = new Set(['ul', 'ol', 'check']);
 function _feRunHtml(r){ let h = escapeHtml(r && r.t != null ? String(r.t) : ''); if(r && r.u) h = '<u>'+h+'</u>'; if(r && r.i) h = '<i>'+h+'</i>'; if(r && r.b) h = '<b>'+h+'</b>'; return h; }
 function _feRunsHtml(runs){ const a = (runs && runs.length) ? runs : [{t:''}]; const s = a.map(_feRunHtml).join(''); return s || '<br>'; }
-function _feAlignStyle(b){ return (b.align && b.align !== 'left') ? ` style="text-align:${b.align}"` : ''; }
+// style d'un bloc : alignement (text-align) + retrait (padding-left, en niveaux). data-indent porte le niveau.
+function _feBlocAttrs(b){
+  let st = ''; if(b.align && b.align !== 'left') st += 'text-align:'+b.align+';';
+  const ind = (b.indent|0); if(ind > 0) st += 'padding-left:'+(ind*1.6)+'em;';
+  return (ind > 0 ? ' data-indent="'+ind+'"' : '') + (st ? ' style="'+st+'"' : '');
+}
 // v2 → HTML pour un contenteditable. Les items de liste consécutifs de MÊME type sont groupés dans un seul <ul>/<ol>.
 function feEditeurHtml(v2){
   const bs = (v2 && v2.blocks) || []; let html = '', i = 0;
@@ -2194,12 +2224,12 @@ function feEditeurHtml(v2){
     if(FE_BLOCS_LISTE.has(b.type)){
       const tag = b.type === 'ol' ? 'ol' : 'ul', cls = b.type === 'check' ? ' class="ff-check"' : '';
       html += '<' + tag + cls + '>';
-      while(i < bs.length && bs[i].type === b.type){ const x = bs[i]; html += '<li data-bid="'+escapeHtml(x.id||'')+'"'+_feAlignStyle(x)+'>'+_feRunsHtml(x.runs)+'</li>'; i++; }
+      while(i < bs.length && bs[i].type === b.type){ const x = bs[i]; html += '<li data-bid="'+escapeHtml(x.id||'')+'"'+_feBlocAttrs(x)+'>'+_feRunsHtml(x.runs)+'</li>'; i++; }
       html += '</' + tag + '>';
     } else {
       const tag = b.type === 'titre' ? 'h3' : 'p';
       const dt = b.type === 'titre' ? ' data-t="titre"' : (b.type === 'question' ? ' data-t="question"' : '');
-      html += '<' + tag + ' data-bid="'+escapeHtml(b.id||'')+'"'+dt+_feAlignStyle(b)+'>'+_feRunsHtml(b.runs)+'</'+tag+'>'; i++;
+      html += '<' + tag + ' data-bid="'+escapeHtml(b.id||'')+'"'+dt+_feBlocAttrs(b)+'>'+_feRunsHtml(b.runs)+'</'+tag+'>'; i++;
     }
   }
   return html || '<p><br></p>';
@@ -2228,8 +2258,8 @@ function _feRunsDuDom(el){
 // DOM (contenteditable) → v2. Les enfants directs sont les blocs ; une <ul>/<ol> éclate en un bloc par <li>.
 function feDomVersV2(editorEl){
   const blocks = [];
-  const pousser = (el) => { const align = (el.style && el.style.textAlign) || '';
-    blocks.push({ id: (el.getAttribute && el.getAttribute('data-bid')) || '', type: _feTypeDeBloc(el), ...(align && align !== 'left' ? { align } : {}), runs: _feRunsDuDom(el) }); };
+  const pousser = (el) => { const align = (el.style && el.style.textAlign) || ''; const ind = parseInt((el.getAttribute && el.getAttribute('data-indent')) || '0', 10) || 0;
+    blocks.push({ id: (el.getAttribute && el.getAttribute('data-bid')) || '', type: _feTypeDeBloc(el), ...(align && align !== 'left' ? { align } : {}), ...(ind > 0 ? { indent: ind } : {}), runs: _feRunsDuDom(el) }); };
   editorEl.childNodes.forEach(n => { if(n.nodeType !== 1) return;
     if(n.tagName === 'UL' || n.tagName === 'OL') n.querySelectorAll(':scope > li').forEach(pousser);
     else pousser(n);
@@ -2298,8 +2328,105 @@ function feRicheInput(id){
   const v2 = feDomVersV2(ed); _feuilleBlocs[id] = v2.blocks;
   const proj = feProjection(v2), anc = M.texte;
   feReancrer({ texte: proj, elements: M.elements }, anc); M.texte = proj;
-  _feRenderEls(id); _feInfobar(id);
+  _feRenderEls(id); _feInfobar(id); _feRicheMarks(id);
   // ⚠️ B2 : pas de feuilleBrouillon ici — la surface riche n'enregistre pas encore (persistance = étape dédiée).
+}
+
+// ─── ROUTE B / lot B3 — LA BARRE D'OUTILS (sur la surface riche). AUCUNE action ne change le TEXTE (ni donc la
+//     projection) : elles changent le style ou la structure → les éléments ne bougent pas. On re-sérialise les blocs
+//     + on rafraîchit colonne droite/compteurs après chaque action. Pas de barré/couleur/surligneur (collisions). ───
+function _feRicheEd(id){ return document.getElementById('feuille-rich-'+id); }
+function _feRichePost(id){ const ed=_feRicheEd(id); if(!ed) return; _feuilleBlocs[id]=feDomVersV2(ed).blocks; _feRenderEls(id); _feInfobar(id); _feRicheMarks(id); }
+function _feRicheCaret(ed){ const s=getSelection(); if(!s||!s.rangeCount) return 0; const r=s.getRangeAt(0); return feRangeVersOffset(ed, r.startContainer, r.startOffset); }
+function _feRichePlacer(ed, off){ try{ const p=feOffsetVersPosition(ed, off), r=document.createRange(); r.setStart(p.node, p.offset); r.collapse(true); const s=getSelection(); s.removeAllRanges(); s.addRange(r); }catch(e){} ed.focus(); }
+function _feRicheIdxBloc(ed){ const s=getSelection(); if(!s||!s.rangeCount) return -1; const n=s.getRangeAt(0).startContainer, blocs=feDomBlocs(ed); for(let i=0;i<blocs.length;i++) if(blocs[i]===n||blocs[i].contains(n)) return i; return -1; }
+// inline (gras/ital/soul) et alignement : via execCommand, le DOM change sur place, le caret est gardé par le navigateur.
+function feRicheInline(id, cmd){ const ed=_feRicheEd(id); if(!ed) return; ed.focus(); try{ document.execCommand(cmd, false, null); }catch(e){} _feRichePost(id); }
+function feRicheAlign(id, a){ const ed=_feRicheEd(id); if(!ed) return; ed.focus(); try{ document.execCommand('justify'+a, false, null); }catch(e){} _feRichePost(id); }
+function feRicheListe(id, kind){ const ed=_feRicheEd(id); if(!ed) return; ed.focus();
+  try{ document.execCommand(kind==='ol'?'insertOrderedList':'insertUnorderedList', false, null); }catch(e){}
+  if(kind==='check'){ const s=getSelection(); let n=s&&s.rangeCount?s.getRangeAt(0).startContainer:null; while(n&&n!==ed){ if(n.tagName==='UL'){ n.classList.add('ff-check'); break; } n=n.parentNode; } }
+  _feRichePost(id); }
+// style de LIGNE (Normal/Titre/Question) + retrait + effacer : on met à jour le bloc dans _feuilleBlocs, on re-rend
+// le contenteditable, et on replace le caret à son offset (le texte ne change pas → même offset).
+function feRicheLigne(id, type){ const ed=_feRicheEd(id); if(!ed) return; _feuilleBlocs[id]=feDomVersV2(ed).blocks;
+  const off=_feRicheCaret(ed), idx=_feRicheIdxBloc(ed); if(idx<0) return;
+  _feuilleBlocs[id][idx].type=type;
+  ed.innerHTML=feEditeurHtml({blocks:_feuilleBlocs[id]}); _feRichePlacer(ed, off); _feRichePost(id); }
+function feRicheRetrait(id, sens){ const ed=_feRicheEd(id); if(!ed) return; _feuilleBlocs[id]=feDomVersV2(ed).blocks;
+  const off=_feRicheCaret(ed), idx=_feRicheIdxBloc(ed); if(idx<0) return; const b=_feuilleBlocs[id][idx];
+  b.indent=Math.max(0, Math.min(6, (b.indent|0)+sens)); if(!b.indent) delete b.indent;
+  ed.innerHTML=feEditeurHtml({blocks:_feuilleBlocs[id]}); _feRichePlacer(ed, off); _feRichePost(id); }
+function feRicheEffacer(id){ const ed=_feRicheEd(id); if(!ed) return; ed.focus(); try{ document.execCommand('removeFormat', false, null); }catch(e){}
+  _feuilleBlocs[id]=feDomVersV2(ed).blocks; const off=_feRicheCaret(ed), idx=_feRicheIdxBloc(ed);
+  if(idx>=0){ const b=_feuilleBlocs[id][idx]; b.type='p'; delete b.align; delete b.indent; }
+  ed.innerHTML=feEditeurHtml({blocks:_feuilleBlocs[id]}); _feRichePlacer(ed, off); _feRichePost(id); }
+
+// ─── ROUTE B / lot B4 — MARQUES SUR LA SURFACE RICHE : pastille + soulignement du passage de chaque élément,
+//     mesurés par un Range sur le contenteditable (pas de calque backdrop). « Texte propre » les cache. Survol
+//     croisé carte↔passage par data-h (réutilise .ff-tag). Les éléments restent VISIBLES DANS LE TEXTE. ───
+// offsets de CARACTÈRE d'une plage de MOTS [d,f] (inclusif) dans la projection.
+function _feMotCharRange(texte, d, f){ const re=/\S+/g; let m, i=0, c0=null, c1=null;
+  while((m=re.exec(texte))){ if(i===d) c0=m.index; if(i===f){ c1=m.index+m[0].length; break; } i++; }
+  if(c0==null) return null; return { c0, c1: (c1==null?c0:c1) }; }
+function _feRicheMarks(id){
+  const ed=_feRicheEd(id); if(!ed) return; const page=ed.closest('.ff-page'); const layer=document.getElementById('feuille-marks-'+id), M=_feuilleModele[id];
+  if(!page||!layer||!M) return;
+  if(!_feEtiquettes[id]){ layer.innerHTML=''; return; }   // « Texte propre » → aucune marque (comme lot 9)
+  const texte=M.texte||'', prect=page.getBoundingClientRect(); let html='';
+  (M.elements||[]).forEach(e=>{
+    if(e.debut==null||e.fin==null) return;
+    const cr=_feMotCharRange(texte, e.debut, e.fin); if(!cr) return;
+    let p0, p1; try{ p0=feOffsetVersPosition(ed, cr.c0); p1=feOffsetVersPosition(ed, cr.c1); }catch(err){ return; }
+    const r=document.createRange(); try{ r.setStart(p0.node, p0.offset); r.setEnd(p1.node, p1.offset); }catch(err){ return; }
+    const col=_feCol[e.type]||'#888', rects=r.getClientRects(); if(!rects.length) return;
+    for(const rc of rects){ html+=`<div class="ff-rtrait" data-h="${escapeHtml(e.cle)}" style="left:${rc.left-prect.left}px;top:${rc.bottom-prect.top-2}px;width:${Math.max(2,rc.width)}px;background:${col}"></div>`; }
+    const f0=rects[0]; const lib=FE_REGIMES.has(e.type)?'régime':e.type;
+    html+=`<div class="ff-tag" data-h="${escapeHtml(e.cle)}" style="left:${f0.left-prect.left}px;top:${f0.top-prect.top}px;background:${col}">${escapeHtml(lib)}</div>`;
+  });
+  layer.innerHTML=html;
+}
+
+// ─── ROUTE B / lot B5 — MENU DE SÉLECTION (surface riche) réduit aux 5 TYPES + 2 RÉGIMES. Toute la mise en forme
+//     est dans la barre d'outils (B3), donc PLUS de titre/question/souligné ici. Poser = mapper la sélection DOM →
+//     offsets de projection → indices de mots (_feMotsDeChar), puis ajouter l'élément. ───
+function feRichePoser(id, type){
+  const ed=_feRicheEd(id), M=_feuilleModele[id]; if(!ed||!M) return;
+  const s=getSelection(); if(!s||!s.rangeCount) return; const rg=s.getRangeAt(0); if(rg.collapsed) return;
+  const a=feRangeVersOffset(ed, rg.startContainer, rg.startOffset), b=feRangeVersOffset(ed, rg.endContainer, rg.endOffset);
+  const mots=_feMotsDeChar(M.texte||'', Math.min(a,b), Math.max(a,b)); if(!mots){ _feuilleStat(id,'sélectionne un passage dans le texte'); return; }
+  M.elements.push({ cle:feCleNeuve('e'), type, debut:mots.debut, fin:mots.fin, lien:'', legende:'' });
+  M.elements.sort((x,y)=>(x.debut??0)-(y.debut??0));
+  _feRenderEls(id); _feInfobar(id); _feRicheMarks(id); _feMenuCacher();
+}
+function feRicheSelMenu(id){
+  const ed=_feRicheEd(id); if(!ed || _feVerrou(id)){ _feMenuCacher(); return; }
+  const s=getSelection(); if(!s||!s.rangeCount||s.getRangeAt(0).collapsed || !ed.contains(s.getRangeAt(0).startContainer)){ _feMenuCacher(); return; }
+  let menu=document.getElementById('feuille-menu');
+  if(!menu){ menu=document.createElement('div'); menu.id='feuille-menu'; menu.className='ff-menu'; document.body.appendChild(menu);
+    menu.addEventListener('mousedown', e=>{ if(e.target.closest('button')) e.preventDefault(); });   // garde la sélection
+    menu.addEventListener('click', e=>{ const btn=e.target.closest('button'); if(!btn) return; if(btn.dataset.type) feRichePoser(menu.dataset.fid, btn.dataset.type); _feMenuCacher(); });
+  }
+  menu.dataset.fid=id;
+  menu.innerHTML=FEUILLE_PALETTE.map((t,i)=>{ const sep=(FE_REGIMES.has(t) && !FE_REGIMES.has(FEUILLE_PALETTE[i-1]))?'<div class="ff-menu-sep">régimes (sur le passage)</div>':'';
+    return sep+`<button type="button" data-type="${escapeHtml(t)}" style="border-left-color:${_feCol[t]||'#CDD1DB'}">${escapeHtml(t)}</button>`; }).join('');
+  const rc=s.getRangeAt(0).getBoundingClientRect();
+  menu.style.display='block'; menu.style.top='0'; menu.style.left='0';
+  const mh=menu.offsetHeight, mw=menu.offsetWidth;
+  let top=rc.bottom+4; if(top+mh>window.innerHeight-8) top=Math.max(8, rc.top-mh-4);
+  const left=Math.max(8, Math.min(rc.left, window.innerWidth-mw-8));
+  menu.style.top=Math.round(top)+'px'; menu.style.left=Math.round(left)+'px';
+}
+
+// ─── MOBILE — 3 onglets (Texte / Éléments / Chefs) + « voir dans le texte ». Sur un téléphone il n'y a pas de
+//     survol, donc chaque carte d'élément a un bouton qui bascule sur l'onglet Texte et fait défiler jusqu'au passage. ───
+function _feMajTabs(id){ const t=document.getElementById('feuille-tabs-'+id); if(!t) return; const win=document.getElementById('feuille-fenetre'); const cur=(win&&win.dataset.ftab)||'texte'; t.querySelectorAll('button').forEach(b=>b.classList.toggle('on', b.dataset.ft===cur)); }
+function feuilleTab(id, w){ const win=document.getElementById('feuille-fenetre'); if(win) win.dataset.ftab=w; _feMajTabs(id); }
+function feuilleVoir(id, cle){
+  feuilleTab(id, 'texte');
+  let cible=document.querySelector('#feuille-marks-'+id+' [data-h~="'+cle+'"]') || document.querySelector('#feuille-bg-'+id+' [data-h~="'+cle+'"]');
+  if(!cible && _feRicheEd(id)){ _feEtiquettes[id]=true; const b=document.getElementById('feuille-bascule-'+id); if(b) b.textContent='🏷 Avec étiquettes'; _feRicheMarks(id); cible=document.querySelector('#feuille-marks-'+id+' [data-h~="'+cle+'"]'); }
+  if(cible){ try{ cible.scrollIntoView({ block:'center', behavior:'smooth' }); }catch(e){} cible.classList.add('ff-flash'); setTimeout(()=>{ try{ cible.classList.remove('ff-flash'); }catch(e){} }, 1300); }
 }
 
 // Contacts Brand à notifier pour un événement : {contactBrand, contactBrand2} dédupliqués,
@@ -7615,6 +7742,7 @@ function feuilleTaille(id, delta){
   try{ localStorage.setItem('feuille-taille', String(pct)); }catch(e){}
   _feTailleAppliquer(pct);
   const lbl=document.getElementById('feuille-taille-lbl'); if(lbl) lbl.textContent=pct+'%';
+  try{ document.querySelectorAll('.ff-tpct').forEach(e=>e.textContent=pct+'%'); }catch(e){}   // B3 : % dans la barre d'outils riche
   const ta=_feuilleTA(id); if(ta) _feAutosize(ta); _feRenderMarks(id); _feMenuCacher();   // reflow → ré-ajuste la hauteur, redessine les marques
 }
 // infobar : nombre d'éléments + durée estimée (lot 6, validée). Recalculée en place à chaque frappe, sans re-render global.
@@ -7629,6 +7757,7 @@ function feuilleEditInput(ta, id){ const M=_feuilleModele[id]; if(!M||!ta) retur
 const _feEtiquettes = {};   // par sujetId : true = montre les étiquettes de type (chips absolus)
 function feuilleToggleEtiquettes(id){ _feEtiquettes[id]=!_feEtiquettes[id];
   const b=document.getElementById('feuille-bascule-'+id); if(b) b.textContent=_feEtiquettes[id]?'🏷 Avec étiquettes':'📄 Texte propre';
+  if(_feRicheEd(id)){ _feRicheMarks(id); return; }   // B4 : surface riche → marques overlay
   _feRenderMots(id); _feRenderMarks(id); }   // bug 3 : les soulignés aussi sont gated → re-dessiner le calque
 // calque de MARQUES : positions MESURÉES sur le calque texte (n'affecte pas le flux → alignement préservé).
 // Régimes = trait vertical en MARGE (sans libellé en ligne). Étiquettes = chips au début du passage (si bascule).
@@ -7958,7 +8087,7 @@ function renderFeuilleSurface(id){
   const barreAide=verrou
     ? `<div class="ff-annot">🔒 Texte verrouillé — sélectionne un passage dans le texte, puis : <button class="ab" onclick="feuilleSuggerer('${id}','barrer')">Barrer</button><button class="ab" onclick="feuilleSuggerer('${id}','ajouter')">Ajouter</button><button class="ab" onclick="feuilleSuggerer('${id}','commenter')">Commenter</button><button class="ab vl" onclick="feuilleSuggerer('${id}','valide')">✓ Je valide</button> <span>· les médias restent libres</span></div>`
     : `<div class="ff-aide"><span class="g"><b>⊙ Écris</b> directement sur la page (collage et annulation comme un traitement de texte).</span><span class="g"><b>⊙ Poser un élément</b> : sélectionne un passage — le menu de types sort là.</span></div>`;
-  const suggcol=verrou?`<div class="ff-suggcol">
+  const suggcol=verrou?`<div class="ff-suggcol" data-col="chefs">
       <div class="ff-shead"><b>Suggestions des chefs (${feEnAttente(M.journal,M.decisions).length})</b><button onclick="feuilleToutAccepter('${id}')" style="font:inherit;font-size:11px;padding:3px 9px;border-radius:6px;border:1px solid var(--ff-blue);background:none;color:var(--ff-blue);cursor:pointer">Tout accepter</button></div>
       <div class="ff-legend"><span><i style="background:var(--alerte)"></i>barrer</span><span><i style="background:var(--green)"></i>ajouter</span><span><i style="background:var(--amber)"></i>commenter</span></div>
       <div style="font-size:11px;color:#99A0AF;margin-bottom:10px">Survole une suggestion : son passage s'allume dans le texte.</div>
@@ -7972,23 +8101,42 @@ function renderFeuilleSurface(id){
   const riche = _feRicheActif() && !verrou;
   if(riche && !_feuilleBlocs[id]) _feRicheInit(id);
   const pageHtml = riche
-    ? `<div class="ff-page"><div id="feuille-rich-${id}" class="ff-rich" contenteditable="true" spellcheck="false">${feEditeurHtml({blocks:_feuilleBlocs[id]})}</div></div>`
+    ? `<div class="ff-page"><div id="feuille-rich-${id}" class="ff-rich" contenteditable="true" spellcheck="false" onmouseup="feRicheSelMenu('${id}')" onkeyup="feRicheSelMenu('${id}')">${feEditeurHtml({blocks:_feuilleBlocs[id]})}</div><div id="feuille-marks-${id}" class="ff-marks"></div></div>`
     : `<div class="ff-page">
         <div id="feuille-bg-${id}" class="ff-bg"></div>
         <textarea id="feuille-ta-${id}" class="ff-ed" ${verrou?'readonly':''} placeholder="Écrire le séquencier ici…" oninput="feuilleEditInput(this,'${id}')" onmouseup="feuilleSelMenu('${id}')" onkeyup="feuilleSelMenu('${id}')">${escapeHtml(M.texte)}</textarea>
         <div id="feuille-marks-${id}" class="ff-marks"></div>
       </div>`;
-  const center=`<div class="ff-center">
+  // B3 : barre d'outils FIXE (sticky) sur la surface riche. Normal▾ | A−%A+ | G I S | align | listes | retrait | effacer.
+  const b=(a,t,l)=>`<button type="button" class="ff-bt" onmousedown="event.preventDefault()" onclick="${a}" title="${t}">${l}</button>`;
+  const barre = riche ? `<div class="ff-barre">
+      <select class="ff-bsel" title="Style de ligne" onchange="feRicheLigne('${id}',this.value);this.selectedIndex=0"><option value="p">Normal ▾</option><option value="p">Normal</option><option value="titre">Titre de section</option><option value="question">Question</option></select>
+      <span class="ff-bsep"></span>${b(`feuilleTaille('${id}',-1)`,'Réduire','A−')}<span class="ff-tpct">${_feTailleGet()}%</span>${b(`feuilleTaille('${id}',1)`,'Agrandir','A+')}
+      <span class="ff-bsep"></span>${b(`feRicheInline('${id}','bold')`,'Gras','<b>G</b>')}${b(`feRicheInline('${id}','italic')`,'Italique','<i>I</i>')}${b(`feRicheInline('${id}','underline')`,'Souligné','<u>S</u>')}
+      <span class="ff-bsep"></span>${b(`feRicheAlign('${id}','Left')`,'Aligner à gauche','⇤')}${b(`feRicheAlign('${id}','Center')`,'Centrer','≡')}${b(`feRicheAlign('${id}','Right')`,'Aligner à droite','⇥')}
+      <span class="ff-bsep"></span>${b(`feRicheListe('${id}','ul')`,'Liste à puces','•')}${b(`feRicheListe('${id}','check')`,'Liste à cocher','☐')}${b(`feRicheListe('${id}','ol')`,'Liste numérotée','1.')}
+      <span class="ff-bsep"></span>${b(`feRicheRetrait('${id}',1)`,'Retrait','⇥|')}${b(`feRicheRetrait('${id}',-1)`,'Diminuer le retrait','|⇤')}${b(`feRicheEffacer('${id}')`,'Effacer la mise en forme','✕')}
+    </div>` : '';
+  const center=`<div class="ff-center" data-col="texte">
       <div class="ff-infobar" id="feuille-info-${id}"><span id="feuille-infon-${id}">${_feInfobarHTML(id)}</span>${verrou?'':`<span class="ff-sp" style="flex:1"></span><button class="ff-bascule" id="feuille-bascule-${id}" onclick="feuilleToggleEtiquettes('${id}')">${_feEtiquettes[id]?'🏷 Avec étiquettes':'📄 Texte propre'}</button>`}</div>
-      ${barreAide}
+      ${barre}${barreAide}
       ${pageHtml}
       ${palette}${musique}
     </div>`;
-  const right=`<div class="ff-right"><div class="count">${verrou?'<b style="color:#1E2230">Éléments proposés</b> · ':''}<span id="feuille-infor-${id}">${_feInfobarHTML(id)}</span></div><div id="feuille-els-${id}"></div></div>`;
-  wrap.innerHTML = suggcol + center + right;
+  const right=`<div class="ff-right" data-col="elements"><div class="count">${verrou?'<b style="color:#1E2230">Éléments proposés</b> · ':''}<span id="feuille-infor-${id}">${_feInfobarHTML(id)}</span></div><div id="feuille-els-${id}"></div></div>`;
+  // mobile (B-mobile) : 3 onglets Texte / Éléments(n) / Chefs(n). Affichés seulement en dessous de 760px (CSS).
+  const nEls=(M.elements||[]).length, nChefs=(M.journal||[]).filter(e=>FE_SUGG.has(e.type)).length;
+  const tabs=`<div class="ff-tabs" id="feuille-tabs-${id}">`
+    + `<button type="button" data-ft="texte" onclick="feuilleTab('${id}','texte')">Texte</button>`
+    + `<button type="button" data-ft="elements" onclick="feuilleTab('${id}','elements')">Éléments (${nEls})</button>`
+    + (verrou?`<button type="button" data-ft="chefs" onclick="feuilleTab('${id}','chefs')">Chefs (${nChefs})</button>`:'')
+    + `</div>`;
+  wrap.innerHTML = tabs + suggcol + center + right;
+  const _win=document.getElementById('feuille-fenetre'); if(_win && !_win.dataset.ftab) _win.dataset.ftab='texte';
+  _feMajTabs(id);
   if(riche){
     const ed=document.getElementById('feuille-rich-'+id); if(ed) ed.addEventListener('input', ()=>feRicheInput(id));
-    _feRenderEls(id); _feInfobar(id);   // B2 : colonne droite + compteurs (marques = B4) ; pas de calque ni de textarea
+    _feRenderEls(id); _feInfobar(id); _feRicheMarks(id);   // B2/B4 : colonne droite + compteurs + marques ; pas de calque ni de textarea
   } else {
     const _ta=_feuilleTA(id); if(_ta) _feAutosize(_ta);
     _feRenderMots(id); _feRenderEls(id); _feRenderMarks(id); if(verrou){ _feRenderSugg(id); _feRenderJournal(id); }
@@ -8074,7 +8222,7 @@ function _feRenderEls(id){
     const col=_feCol[e.type]||'#888', regime=FE_REGIMES.has(e.type), aLien=FE_LIEN.has(e.type), curation=e.type==='Texte curation';
     const vign=e.type==='Vidéo'?'vidéo':e.type==='Photo'?'photo':e.type==='Facecam'?'cam':regime?'régime':curation?'texte':'accroche';
     return `<div class="ff-card${regime?' regime':''}" data-h="${e.cle}" style="border-left:3px solid ${col}">
-      <div class="fr"><div class="vign">${vign}</div><div class="meta"><div class="sur"><strong style="color:${col}">${escapeHtml(e.type)} ${num}</strong> · sur « ${apercu} »</div>${(e.legende&&!curation)?`<div class="lg">${escapeHtml(e.legende)}</div>`:''}</div>
+      <div class="fr"><div class="vign">${vign}</div><div class="meta"><div class="sur"><strong style="color:${col}">${escapeHtml(e.type)} ${num}</strong> · sur « ${apercu} »</div>${(e.legende&&!curation)?`<div class="lg">${escapeHtml(e.legende)}</div>`:''}<button type="button" class="ff-voir" onclick="feuilleVoir('${id}','${e.cle}')">↑ voir dans le texte</button></div>
         ${verrou?'':`<button type="button" class="ret" onclick="feuilleElementSuppr('${id}','${e.cle}')" title="Retirer">retirer</button>`}</div>
       ${(!verrou&&aLien)?`<input type="url" value="${escapeHtml(e.lien)}" placeholder="${_feLibLien(e.type)}" oninput="feuilleElementChamp('${id}','${e.cle}','lien',this.value)" style="width:100%;margin-top:6px">`:''}
       ${(!verrou&&curation)?`<textarea placeholder="texte de curation…" oninput="feuilleElementChamp('${id}','${e.cle}','legende',this.value)" style="width:100%;margin-top:6px;min-height:46px;resize:vertical">${escapeHtml(e.legende)}</textarea>`:''}
