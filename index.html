@@ -2314,12 +2314,14 @@ const _feuilleBlocs = {};   // par sujetId : les blocs v2 (structure + contenu) 
 // Initialise les blocs v2 depuis le modèle v1 courant (migration À LA LECTURE, en mémoire). M.texte devient la
 // PROJECTION propre (sans marqueurs) et M.elements est remappé → la colonne droite et les compteurs continuent de
 // lire M.elements sans rien savoir du contenteditable.
+const _feuilleArchiver = {};   // par sujetId : true = doc migré depuis v1 → archiver le v1 à la 1re sauvegarde
 function _feRicheInit(id){
   const M = _feuilleModele[id]; if(!M) return;
   const v2 = window._FF.migrerV1V2({ version:1, news:[{ texte: M.texte||'', elements: M.elements||[] }] });
   _feuilleBlocs[id] = v2.blocks;
   M.texte = v2.news[0].texte;           // projection propre (plus aucun marqueur)
   M.elements = v2.news[0].elements;     // ancrage remappé sur la projection
+  _feuilleArchiver[id] = true;          // on vient d'un v1 → la 1re sauvegarde archivera le v1 (une seule fois)
 }
 // Frappe dans la surface riche : on NE RE-REND PAS le contenteditable (le navigateur gère le caret) ; on sérialise,
 // on recale l'ancrage sur la nouvelle projection (feReancrer en mots), et on rafraîchit colonne droite + compteurs.
@@ -2329,14 +2331,14 @@ function feRicheInput(id){
   const proj = feProjection(v2), anc = M.texte;
   feReancrer({ texte: proj, elements: M.elements }, anc); M.texte = proj;
   _feRenderEls(id); _feInfobar(id); _feRicheMarks(id);
-  // ⚠️ B2 : pas de feuilleBrouillon ici — la surface riche n'enregistre pas encore (persistance = étape dédiée).
+  feuilleBrouillon(id);   // persistance v2 : brouillon local + autosave débouncé (enveloppe v2 via _feEnveloppe)
 }
 
 // ─── ROUTE B / lot B3 — LA BARRE D'OUTILS (sur la surface riche). AUCUNE action ne change le TEXTE (ni donc la
 //     projection) : elles changent le style ou la structure → les éléments ne bougent pas. On re-sérialise les blocs
 //     + on rafraîchit colonne droite/compteurs après chaque action. Pas de barré/couleur/surligneur (collisions). ───
 function _feRicheEd(id){ return document.getElementById('feuille-rich-'+id); }
-function _feRichePost(id){ const ed=_feRicheEd(id); if(!ed) return; _feuilleBlocs[id]=feDomVersV2(ed).blocks; _feRenderEls(id); _feInfobar(id); _feRicheMarks(id); }
+function _feRichePost(id){ const ed=_feRicheEd(id); if(!ed) return; _feuilleBlocs[id]=feDomVersV2(ed).blocks; _feRenderEls(id); _feInfobar(id); _feRicheMarks(id); feuilleBrouillon(id); }
 function _feRicheCaret(ed){ const s=getSelection(); if(!s||!s.rangeCount) return 0; const r=s.getRangeAt(0); return feRangeVersOffset(ed, r.startContainer, r.startOffset); }
 function _feRichePlacer(ed, off){ try{ const p=feOffsetVersPosition(ed, off), r=document.createRange(); r.setStart(p.node, p.offset); r.collapse(true); const s=getSelection(); s.removeAllRanges(); s.addRange(r); }catch(e){} ed.focus(); }
 function _feRicheIdxBloc(ed){ const s=getSelection(); if(!s||!s.rangeCount) return -1; const n=s.getRangeAt(0).startContainer, blocs=feDomBlocs(ed); for(let i=0;i<blocs.length;i++) if(blocs[i]===n||blocs[i].contains(n)) return i; return -1; }
@@ -2397,7 +2399,7 @@ function feRichePoser(id, type){
   const mots=_feMotsDeChar(M.texte||'', Math.min(a,b), Math.max(a,b)); if(!mots){ _feuilleStat(id,'sélectionne un passage dans le texte'); return; }
   M.elements.push({ cle:feCleNeuve('e'), type, debut:mots.debut, fin:mots.fin, lien:'', legende:'' });
   M.elements.sort((x,y)=>(x.debut??0)-(y.debut??0));
-  _feRenderEls(id); _feInfobar(id); _feRicheMarks(id); _feMenuCacher();
+  _feRenderEls(id); _feInfobar(id); _feRicheMarks(id); feuilleBrouillon(id); _feMenuCacher();
 }
 function feRicheSelMenu(id){
   const ed=_feRicheEd(id); if(!ed || _feVerrou(id)){ _feMenuCacher(); return; }
@@ -7841,7 +7843,9 @@ function _feModeleDepuis(f){ const n0=(f&&f.news&&f.news[0])||{};
     elements:(Array.isArray(n0.elements)?n0.elements:[]).map(e=>({ cle:e.cle||feCleNeuve('e'), type:FEUILLE_PALETTE.includes(e.type)?e.type:(FE_MIGRE[e.type]||"Étiquette d'accroche"),   // lot 8b : types retirés → migration (Chiffre/Citation→curation, Fiche→accroche)
       debut:Number.isInteger(e.debut)?e.debut:null, fin:Number.isInteger(e.fin)?e.fin:null, lien:String(e.lien||''), legende:String(e.legende||'') })) }; }
 // enveloppe sauvegardée = doc (texte, elements, musique, DÉCISIONS du journaliste). Le journal vit à part (ajout seul serveur).
-function _feEnveloppe(id){ const M=_feuilleModele[id]||_feModeleVide(); return { musique:M.musique, decisions:M.decisions||{}, news:[{ texte:M.texte, elements:M.elements }] }; }
+function _feEnveloppe(id){ const M=_feuilleModele[id]||_feModeleVide();
+  if(_feuilleBlocs[id]) return { version:2, blocks:_feuilleBlocs[id], musique:M.musique, decisions:M.decisions||{}, news:[{ texte:M.texte, elements:M.elements }] };   // route B : enveloppe v2
+  return { musique:M.musique, decisions:M.decisions||{}, news:[{ texte:M.texte, elements:M.elements }] }; }
 function _feJSON(id){ return JSON.stringify(_feEnveloppe(id)); }
 
 async function feuilleCharger(id){
@@ -7862,6 +7866,8 @@ async function feuilleCharger(id){
     const d=await r.json().catch(()=>({}));
     if(r.ok && d.ok){
       _feuilleModele[id]=_feModeleDepuis(d.feuille||null);
+      // route B : un doc déjà en v2 apporte ses blocs → la surface riche les rend tels quels (pas de re-migration).
+      if(d.feuille && d.feuille.version===2 && Array.isArray(d.feuille.blocks)) _feuilleBlocs[id]=d.feuille.blocks; else delete _feuilleBlocs[id];
       const jsServeur=_feJSON(id);
       if(draft!=null && draft!==jsServeur){ try{ _feuilleModele[id]=_feModeleDepuis(JSON.parse(draft)); }catch(e2){} }
       await poserSucces(jsServeur, (draft!=null && draft!==jsServeur)?'brouillon local non sauvegardé':'à jour');
@@ -8045,7 +8051,7 @@ function fermerFenetreFeuille(){ const win=document.getElementById('feuille-fene
   if(win._resize) window.removeEventListener('resize', win._resize);
   if(win._scroll) window.removeEventListener('scroll', win._scroll, true);
   _feMenuCacher(); const _m=document.getElementById('feuille-menu'); if(_m) _m.remove();   // lot 8d : retire le menu
-  for(const k in _feuilleBlocs) delete _feuilleBlocs[k];   // route B : blocs re-migrés frais à la réouverture
+  for(const k in _feuilleBlocs) delete _feuilleBlocs[k]; for(const k in _feuilleArchiver) delete _feuilleArchiver[k];   // route B : blocs re-migrés frais à la réouverture
   win.remove(); }
 // bouton « Relecture des chefs » : en relecture → clore ; sinon → dialogue « Envoyer aux chefs »
 function feuilleBoutonRelecture(id){ if(_feVerrou(id)) feuilleRelecture(id,false); else feuilleOuvrirEnvoi(id); }
@@ -8285,11 +8291,12 @@ async function feuilleSauver(id){
   const ta=!_feVerrou(id)?_feuilleTA(id):null; if(ta && ta.value!==M.texte){ const anc=M.texte; M.texte=ta.value; feReancrer(M, anc); }  // ⛔ lot 8a : hors relecture seulement (jamais une saisie périmée de chef)
   const js=_feJSON(id);
   if(st.dernier===js) return;                   // rien de neuf → AUCUNE écriture Blobs
+  const archiver=_feuilleArchiver[id]===true;   // route B : 1re sauvegarde d'un doc migré → archive le v1 (une fois)
   try{
-    const r=await fetch('/.netlify/functions/feuille?id='+encodeURIComponent(id),
+    const r=await fetch('/.netlify/functions/feuille?id='+encodeURIComponent(id)+(archiver?'&archive=1':''),
       {method:'PUT', headers:_hdrsMembre(), body:JSON.stringify({feuille:_feEnveloppe(id)})});
     const d=await r.json().catch(()=>({}));
-    if(r.ok && d.ok){ st.dernier=js; try{ localStorage.removeItem(_feuilleCle(id)); }catch(e){} _feuilleStat(id,'sauvegardé');
+    if(r.ok && d.ok){ st.dernier=js; delete _feuilleArchiver[id]; try{ localStorage.removeItem(_feuilleCle(id)); }catch(e){} _feuilleStat(id,'sauvegardé');
       // lot 6 pt 6c : écrire fait avancer le statut à « Séquencier en cours » — autoStatut ne PATCHe qu'UNE fois
       // (garde cur < …), jamais à chaque sauvegarde, et SANS notif chef (champ 'Feuille ecrite', pas 'Lien sequencier').
       if((M.texte||'').trim()){ try{ autoStatut(id,'Feuille ecrite', true); }catch(e){} }

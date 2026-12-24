@@ -95,8 +95,37 @@ function normElement(e) {
     legende: str(o.legende, MAX_LEG),
   };
 }
+// ── Route B — enveloppe v2 (éditeur riche) : blocs/runs + PROJECTION plate. L'ancrage des éléments reste en indices
+// de mots sur la projection (normElement inchangé). La projection est RECALCULÉE depuis les runs côté serveur (on ne
+// fait pas confiance à une projection envoyée). Additif : v1 reste accepté tel quel (zéro migration de masse).
+const BLOC_TYPES = new Set(['p', 'titre', 'question', 'ul', 'ol', 'check']);
+const ALIGNS = new Set(['center', 'right']);
+const MAX_BLOCS = 2000, MAX_RUNS = 400;
+function normRun(r) { const o = (r && typeof r === 'object') ? r : {}; const out = { t: str(o.t, MAX_TEXTE) }; if (o.b === true) out.b = true; if (o.i === true) out.i = true; if (o.u === true) out.u = true; return out; }
+function normBloc(b) {
+  const o = (b && typeof b === 'object') ? b : {};
+  const runs = (Array.isArray(o.runs) ? o.runs.slice(0, MAX_RUNS) : []).map(normRun);
+  const out = { id: /^[a-z0-9_]{1,40}$/i.test(String(o.id || '')) ? String(o.id) : ('b_' + Math.random().toString(36).slice(2, 8)), type: BLOC_TYPES.has(o.type) ? o.type : 'p', runs: runs.length ? runs : [{ t: '' }] };
+  if (ALIGNS.has(o.align)) out.align = o.align;
+  const ind = parseInt(o.indent, 10); if (ind >= 1 && ind <= 6) out.indent = ind;
+  return out;
+}
+const projectionDe = (blocks) => blocks.map(b => (b.runs || []).map(r => r.t || '').join('')).join('\n');
+function normaliserFeuilleV2(src, id) {
+  const blocks = (Array.isArray(src.blocks) ? src.blocks.slice(0, MAX_BLOCS) : []).map(normBloc);
+  const projection = projectionDe(blocks).slice(0, MAX_TEXTE);
+  const n0 = Array.isArray(src.news) && src.news[0] && typeof src.news[0] === 'object' ? src.news[0] : {};
+  const els = Array.isArray(n0.elements) ? n0.elements.slice(0, MAX_ELS).map(normElement) : [];
+  return {
+    format: 'feuille-ecriture', version: 2, id: normId(id),
+    blocks, texte: projection,
+    musique: str(src.musique, MAX_LIEN), decisions: normDecisions(src.decisions),
+    news: [{ texte: projection, elements: els }],
+  };
+}
 function normaliserFeuille(f, id) {
   const src = (f && typeof f === 'object') ? f : {};
+  if (src.version === 2 && Array.isArray(src.blocks)) return normaliserFeuilleV2(src, id);   // route B : v2
   const n0 = Array.isArray(src.news) && src.news[0] && typeof src.news[0] === 'object' ? src.news[0] : {};
   const els = Array.isArray(n0.elements) ? n0.elements.slice(0, MAX_ELS).map(normElement) : [];
   return {
@@ -201,6 +230,13 @@ exports.handler = async (event) => {
     // ── PUT : sauvegarde du doc. Écriture CIBLÉE unique (1 set, aucun read-before-write → aucun get) ──
     if (method === 'PUT') {
       const feuille = normaliserFeuille(body.feuille, id);
+      // Route B — ARCHIVE v1 À LA PREMIÈRE MIGRATION, et seulement là (le client envoie ?archive=1 une seule fois).
+      // On lit le doc stocké, et s'il est en v1 on le copie sous feuille/<id>/v1 AVANT d'écrire le v2. Le surcoût
+      // (1 get + 1 set) ne frappe que cette unique sauvegarde ; une sauvegarde ordinaire reste 1 set, 0 get.
+      if (event.queryStringParameters && event.queryStringParameters.archive === '1') {
+        const ancien = await store.get(cle, { type: 'json' });
+        if (ancien && ancien.version !== 2) await store.setJSON(cle + '/v1', ancien);
+      }
       await store.setJSON(cle, feuille);
       return ok200({});
     }
