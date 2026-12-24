@@ -26,15 +26,20 @@ const migrerType = (t) => (PALETTE.has(t) ? t : (MIGRE_TYPE[t] || "Étiquette d'
 
 // Un corps de ligne (sans marqueur de ligne) → runs, le souligné __…__ devenant un run u:true. La concaténation
 // des runs.t = le corps SANS les __ (c'est la projection de cette ligne).
+// ⚠️ Appariement des « __ » par TOKENISEUR À BASCULE, pas par regex. Une regex /__(.+?)__/ se trompe dès qu'il y a
+// quatre tirets d'affilée ou des marqueurs imbriqués (données corrompues en prod) : elle laisse des « __ » EN CLAIR
+// dans la projection. Ici on balaie caractère par caractère : CHAQUE paire « __ » est consommée et bascule l'état
+// souligné → AUCUN « __ » ne survit, quel que soit le désordre. Un nombre impair laisse au pire un « _ » isolé
+// (pas un marqueur). Pour une source corrompue, le SPAN souligné est au mieux-effort ; la règle dure (zéro « __ »
+// dans la projection) est, elle, garantie.
 function _runsDepuis(corps) {
-  const runs = []; let i = 0, m;
-  const re = /__([\s\S]+?)__/g;
-  while ((m = re.exec(corps))) {
-    if (m.index > i) runs.push({ t: corps.slice(i, m.index) });
-    runs.push({ t: m[1], u: true });
-    i = m.index + m[0].length;
+  const runs = []; let buf = '', soul = false;
+  const flush = () => { if (buf) { runs.push(soul ? { t: buf, u: true } : { t: buf }); buf = ''; } };
+  for (let i = 0; i < corps.length;) {
+    if (corps[i] === '_' && corps[i + 1] === '_') { flush(); soul = !soul; i += 2; continue; }
+    buf += corps[i]; i += 1;
   }
-  if (i < corps.length) runs.push({ t: corps.slice(i) });
+  flush();
   if (!runs.length) runs.push({ t: '' });
   return runs;
 }
@@ -52,7 +57,13 @@ function _mapMots(texteV1) {
   for (const ligne of String(texteV1).split('\n')) {
     const toks = ligne.match(/\S+/g) || [];
     const { marqueurs } = _ligne(ligne);
-    toks.forEach((_, k) => { map.push(k < marqueurs ? null : v2++); });
+    toks.forEach((tok, k) => {
+      // Un mot n'a pas de contrepartie dans la projection — donc map=null — s'il est un marqueur de LIGNE (## / >)
+      // OU s'il n'est QUE des paires « __ » (jeton de soulignement isolé, retiré par le tokeniseur). Sinon il
+      // décalerait l'ancrage. Un mot mêlant lettres et « __ » (d____evenir) survit (→ devenir), un seul index.
+      const vide = tok.replace(/__/g, '') === '';
+      map.push((k < marqueurs || vide) ? null : v2++);
+    });
   }
   return map;
 }

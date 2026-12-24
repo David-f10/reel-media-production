@@ -61,5 +61,14 @@ ok('#5 types anciens migrés [' + JSON.stringify(tt) + ' ; Fiche→' + v2.news[0
 // préservation : musique + decisions intactes
 ok('#6 musique + decisions préservées', v2.musique === 'https://m' && v2.decisions && v2.decisions.x && v2.decisions.x.etat === 'lue');
 
+// #7 ⛔ « __ » MULTIPLES / IMBRIQUÉS (mots synthétiques, zéro contenu réel) : quatre tirets au milieu d'un mot
+// (al____pha) et un souligné (be__ta__). Règle dure : AUCUN « __ » ne survit dans la projection, et l'ancrage tient.
+const vMulti = migrerV1V2({ version: 1, news: [{ texte: 'pour al____pha commissaire be__ta__,',
+  elements: [{ cle: 'x', type: 'Photo', debut: 3, fin: 3 }] }] });   // « be__ta__, » = mot 3
+const projM = vMulti.news[0].texte;
+ok('⛔ #7 aucun « __ » ne survit dans la projection [proj=«' + projM + '»]', !/__/.test(projM) && /alpha/.test(projM) && /beta/.test(projM));
+ok('⛔ #7 ancrage préservé malgré les « __ » mid-mot : le mot 3 vise toujours « beta, » [' + passage(projM, vMulti.news[0].elements[0]) + ']',
+  passage(projM, vMulti.news[0].elements[0]) === 'beta,');
+
 console.log('\n' + (fails ? '\x1b[31m' + fails + ' FAIL' : '\x1b[32mTOUT VERT') + '\x1b[0m');
 process.exit(fails ? 1 : 0);
