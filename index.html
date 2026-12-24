@@ -2309,8 +2309,11 @@ function feOffsetVersPosition(editorEl, offset){
 //    Les lots suivants ajoutent la barre d'outils (B3), les marques + la colonne droite re-câblées (B4) et le menu
 //    réduit (B5), puis on bascule le drapeau. B2 N'ENREGISTRE PAS encore (save v2 + archive v1 = étape dédiée, car
 //    feuille.js doit accepter v2) : les éditions de la surface riche vivent en mémoire.
-const FEUILLE_RICHE = false;
-function _feRicheActif(){ try { return FEUILLE_RICHE || !!window.__FEUILLE_RICHE__; } catch(e){ return FEUILLE_RICHE; } }
+// BASCULE : l'éditeur riche est désormais actif pour les journalistes. window.__FEUILLE_RICHE__ peut FORCER l'état
+// (true/false) — les bancs de l'ancienne surface textarea le mettent à false pour continuer de la tester (chemin
+// hérité, encore présent : chef sur un doc v1, et repli). Un doc v2 (avec blocs) rend riche quoi qu'il arrive.
+const FEUILLE_RICHE = true;
+function _feRicheActif(){ try { if('__FEUILLE_RICHE__' in window) return !!window.__FEUILLE_RICHE__; } catch(e){} return FEUILLE_RICHE; }
 const _feuilleBlocs = {};   // par sujetId : les blocs v2 (structure + contenu) — source de vérité de la surface riche
 // Initialise les blocs v2 depuis le modèle v1 courant (migration À LA LECTURE, en mémoire). M.texte devient la
 // PROJECTION propre (sans marqueurs) et M.elements est remappé → la colonne droite et les compteurs continuent de

@@ -31,6 +31,8 @@ const ID = 'dddddddddddddddddddddddddddddddd';
     await page.goto('http://127.0.0.1:' + port + '/');
     await page.waitForFunction(() => typeof renderFeuilleSurface === 'function' && typeof _feDuree === 'function', { timeout: 8000 });
     const r = await page.evaluate((ID) => {
+      window.__FEUILLE_RICHE__ = false; // force la surface textarea heritee ; la bascule rend riche par defaut
+      
       const out = {};
       // ── #4 : estimateur de durée (fonction pure) ──
       out.d412 = _feDuree(Array(412).fill('x').join(' '));   // 412/150*60 = 164.8 → 165 s → ~2 min 45

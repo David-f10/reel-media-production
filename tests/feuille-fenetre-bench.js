@@ -29,6 +29,8 @@ const ID = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
     await page.goto('http://127.0.0.1:' + port + '/');
     await page.waitForFunction(() => typeof ouvrirFenetreFeuille === 'function', { timeout: 8000 });
     const r = await page.evaluate(async (ID) => {
+      window.__FEUILLE_RICHE__ = false; // force la surface textarea heritee (chef v1 + repli) ; la bascule rend riche par defaut
+
       sujets.length = 0; sujets.push({ id: ID, code: 'C1', format: 'Réel Média' });
       currentUser = { nom: 'J', id: 'j1' };
       window.fetch = (url) => Promise.resolve({ ok: true, status: 200, json: async () => String(url).includes('journal=1')

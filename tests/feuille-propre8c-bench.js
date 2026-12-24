@@ -30,6 +30,8 @@ const ID = 'cececececececececececececece8c00';
     await page.goto('http://127.0.0.1:' + port + '/');
     await page.waitForFunction(() => typeof renderFeuilleSurface === 'function' && typeof feuilleToggleEtiquettes === 'function', { timeout: 8000 });
     const r = await page.evaluate((ID) => {
+      window.__FEUILLE_RICHE__ = false; // force la surface textarea heritee (chef v1 + repli) ; la bascule rend riche par defaut
+
       const out = {};
       const win = document.createElement('div'); win.className = 'ff-win'; document.body.appendChild(win);
       const sf = document.createElement('div'); sf.id = 'feuille-surface-' + ID; win.appendChild(sf);

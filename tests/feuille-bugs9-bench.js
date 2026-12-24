@@ -28,6 +28,8 @@ const ID = 'b9b9b9b9b9b9b9b9b9b9b9b9b9b9b900';
     await page.goto('http://127.0.0.1:' + port + '/');
     await page.waitForFunction(() => typeof renderFeuilleSurface === 'function' && typeof feuilleSelMenu === 'function', { timeout: 8000 });
     const r = await page.evaluate((ID) => {
+      window.__FEUILLE_RICHE__ = false; // force la surface textarea heritee ; la bascule rend riche par defaut
+      
       const out = {};
       const win = document.createElement('div'); win.className = 'ff-win'; document.body.appendChild(win);
       const sf = document.createElement('div'); sf.id = 'feuille-surface-' + ID; win.appendChild(sf);
@@ -66,6 +68,7 @@ const ID = 'b9b9b9b9b9b9b9b9b9b9b9b9b9b9b900';
     await page2.goto('http://127.0.0.1:' + port + '/');
     await page2.waitForFunction(() => typeof feuilleSelMenu === 'function', { timeout: 8000 });
     const r5 = await page2.evaluate((ID) => {
+      window.__FEUILLE_RICHE__ = false; // force la surface textarea heritee (2e contexte, BUG 5)
       const win = document.createElement('div'); win.className = 'ff-win'; document.body.appendChild(win);
       const sf = document.createElement('div'); sf.id = 'feuille-surface-' + ID; win.appendChild(sf);
       const stt = document.createElement('div'); stt.id = 'feuille-stat-' + ID; document.body.appendChild(stt);
