@@ -97,7 +97,7 @@
 .ff-tag{position:absolute;font-size:9px;font-weight:700;letter-spacing:.03em;color:#fff;padding:0 5px;border-radius:3px;transform:translateY(-72%);white-space:nowrap;line-height:1.6}
 .ff-bascule{font:inherit;font-size:11px;padding:3px 10px;border:1px solid #CDD1DB;border-radius:6px;background:#fff;color:#5A6072;cursor:pointer}
 /* lot 8d : menu de déclaration AU POINT DE SÉLECTION (plus de palette en pied). Position fixe calculée sur la sélection. */
-.ff-menu{position:fixed;z-index:10070;background:#fff;border:1px solid #E4E6EC;border-radius:8px;box-shadow:0 10px 28px rgba(20,25,40,.2);padding:4px;display:none;min-width:170px}
+.ff-menu{position:fixed;z-index:10070;background:#fff;border:1px solid #E4E6EC;border-radius:8px;box-shadow:0 10px 28px rgba(20,25,40,.2);padding:4px;display:none;min-width:170px;max-height:calc(100vh - 16px);overflow-y:auto}
 .ff-menu button{display:block;width:100%;text-align:left;font:inherit;font-size:12px;padding:5px 10px;border:0;border-left:3px solid transparent;background:none;color:#1E2230;cursor:pointer;border-radius:4px}
 .ff-menu button:hover{background:#F4F5F7}
 .ff-menu-sep{font-size:9px;color:#99A0AF;padding:5px 10px 2px;text-transform:uppercase;letter-spacing:.04em}
@@ -7449,13 +7449,21 @@ function feuilleSelMenu(id){
     //    « d'origine ») fermait la chaîne onclick et cassait le code. On lit data-type À LA VOLÉE par délégation ;
     //    plus aucun nom de type ne peut casser du JS. mousedown preventDefault garde la sélection du texte.
     menu.addEventListener('mousedown', e=>{ if(e.target.closest('button')) e.preventDefault(); });
-    menu.addEventListener('click', e=>{ const btn=e.target.closest('button'); if(!btn) return; feuillePoser(menu.dataset.fid, btn.dataset.type); _feMenuCacher(); });
+    menu.addEventListener('click', e=>{ const btn=e.target.closest('button'); if(!btn) return; const fid=menu.dataset.fid;
+      if(btn.dataset.fmt) feuilleFormater(fid, btn.dataset.fmt); else feuillePoser(fid, btn.dataset.type); _feMenuCacher(); });
   }
   menu.dataset.fid=id;
-  menu.innerHTML=FEUILLE_PALETTE.map((t,i)=>{
+  const types=FEUILLE_PALETTE.map((t,i)=>{
     const sep=(FE_REGIMES.has(t) && !FE_REGIMES.has(FEUILLE_PALETTE[i-1]))?'<div class="ff-menu-sep">régimes (sur le passage)</div>':'';
     return sep+`<button type="button" data-type="${escapeHtml(t)}" style="border-left-color:${_feCol[t]||'#CDD1DB'}">${escapeHtml(t)}</button>`;
   }).join('');
+  // lot 9 pt 6 : mise en forme (width-neutral). L'APP pose/retire les marqueurs — jamais tapés à la main. Toggle.
+  const fmts=`<div class="ff-menu-sep">mise en forme (ligne)</div>`
+    + `<button type="button" data-fmt="titre" style="border-left-color:#15314A;color:#15314A">Titre de section</button>`
+    + `<button type="button" data-fmt="question" style="border-left-color:#2F6DB0;color:#2F6DB0">Question</button>`
+    + `<div class="ff-menu-sep">mise en forme (passage)</div>`
+    + `<button type="button" data-fmt="souligne" style="text-decoration:underline">Souligné</button>`;
+  menu.innerHTML=types+fmts;
   // bug 5 : on mesure le menu rendu, puis on le RETOURNE vers le haut s'il n'y a pas la place en dessous ; clamp à droite.
   const pos=_feSelRect(ta);
   menu.style.display='block'; menu.style.top='0'; menu.style.left='0';
@@ -7778,6 +7786,13 @@ function _feRenderMots(id){
   const toks=[]; let m; const re=/\S+/g; while((m=re.exec(txt))) toks.push({w:m[0], c:m.index});
   if(!toks.length){ el.innerHTML=''; return; }   // vide : le placeholder de la textarea s'affiche
   const sugg=(M.journal||[]).filter(e=>FE_SUGG.has(e.type)&&e.vise);
+  // lot 9 pt 6 : mise en forme WIDTH-NEUTRAL (ne change pas la largeur des lettres → alignement du calque préservé).
+  // Genre de ligne (## titre / > question) = couleur de la ligne + marqueur estompé ; plages __…__ = souligné réel.
+  // Toujours rendu (les deux états) : c'est la mise en forme du TEXTE, pas une annotation d'élément (≠ bug 3).
+  const lignes=[]; { let i=0; txt.split('\n').forEach(l=>{ const k=l.startsWith('## ')?'titre':l.startsWith('> ')?'question':''; lignes.push({s:i, e:i+l.length, k, ml:k==='titre'?3:k==='question'?2:0}); i+=l.length+1; }); }
+  const ligneDe=c=>{ for(const L of lignes){ if(c>=L.s && c<=L.e) return L; } return lignes[lignes.length-1]||{s:0,e:0,k:'',ml:0}; };
+  const souls=[]; { let mm; const rs=/__[\s\S]+?__/g; while((mm=rs.exec(txt))) souls.push({s:mm.index, e:mm.index+mm[0].length}); }
+  const COLF={titre:'#15314A', question:'#2F6DB0'};
   let html = escapeHtml(txt.slice(0, toks[0].c));   // texte éventuel avant le 1er mot
   toks.forEach((t,i)=>{
     const c0=t.c, c1=t.c+t.w.length;
@@ -7791,9 +7806,14 @@ function _feRenderMots(id){
     const S=verrou?sugg.find(e=>c1>e.a && c0<e.b):null;
     const keys=couvrants.map(x=>x.cle); if(S) keys.push(S.id);
     const under=Eu?`box-shadow:inset 0 -2px 0 ${_feCol[Eu.type]||'#888'};`:'';
+    // pt 6 : mise en forme du mot — marqueur de ligne estompé, couleur de ligne (titre/question), souligné de passage.
+    const L=ligneDe(c0), estMarqueur=!!L.k && c0 < L.s + L.ml;
+    const colF = estMarqueur ? '#99A0AF' : (L.k ? COLF[L.k] : '');
+    const estSoul = souls.some(r => c1>r.s && c0<r.e);
+    let style=under; if(colF) style+=`color:${colF};`; if(estSoul) style+='text-decoration:underline;text-decoration-color:#5A6072;text-underline-offset:2px;';
     const cls=['w', S&&S.type==='barrer'?'ff-m-barrer':'', S&&S.type==='commenter'?'ff-m-comm':''].filter(Boolean).join(' ');
     const dh=keys.length?` data-h="${escapeHtml(keys.join(' '))}"`:'';
-    html += `<span class="${cls}"${dh} style="${under}">${escapeHtml(t.w)}</span>`;
+    html += `<span class="${cls}"${dh} style="${style}">${escapeHtml(t.w)}</span>`;
     const next = i+1<toks.length ? toks[i+1].c : txt.length;
     html += escapeHtml(txt.slice(c1, next));   // séparateur RÉEL (espace, saut de ligne, etc.)
   });
@@ -7828,6 +7848,30 @@ function feuillePoser(id, type){ const M=_feuilleModele[id], ta=_feuilleTA(id); 
   M.elements.push({ cle:feCleNeuve('e'), type, debut:r.debut, fin:r.fin, lien:'', legende:'' });
   M.elements.sort((x,y)=>(x.debut??0)-(y.debut??0));
   _feMarquerModifie(id); _feRenderMots(id); _feRenderEls(id); _feRenderMarks(id); _feInfobar(id); try{ ta.focus(); }catch(e){} }
+// lot 9 pt 6 : MISE EN FORME width-neutral, posée PAR LE MENU (jamais tapée). Titre/Question = marqueur de LIGNE
+// (## / >), Souligné = marqueur de PASSAGE (__). Toggle. ⛔ On passe par feReancrer comme à la frappe → les ancres
+// d'éléments SUIVENT le décalage (une Photo sur la ligne reste sur son passage quand la ligne devient Question).
+function feuilleFormater(id, kind){
+  const M=_feuilleModele[id], ta=_feuilleTA(id); if(!M||!ta||_feVerrou(id)) return;
+  const t=M.texte||'', a=ta.selectionStart, b=ta.selectionEnd; let neuf=t, selA=a, selB=b;
+  if(kind==='souligne'){
+    if(a==null||a===b){ _feuilleStat(id,'sélectionne un passage à souligner'); return; }
+    const lo=Math.min(a,b), hi=Math.max(a,b), sel=t.slice(lo,hi);
+    if(sel.length>=4 && sel.startsWith('__') && sel.endsWith('__')){ neuf=t.slice(0,lo)+sel.slice(2,-2)+t.slice(hi); selA=lo; selB=hi-4; }
+    else { neuf=t.slice(0,lo)+'__'+sel+'__'+t.slice(hi); selA=lo; selB=hi+4; }
+  } else {
+    const mk=kind==='titre'?'## ':'> ', other=kind==='titre'?'> ':'## ';
+    const ls=t.lastIndexOf('\n', Math.min(a,b)-1)+1, le=t.indexOf('\n', ls), lineEnd=le<0?t.length:le;
+    let line=t.slice(ls,lineEnd), delta=0;
+    if(line.startsWith(mk)){ line=line.slice(mk.length); delta=-mk.length; }                                  // même genre → on retire
+    else { if(line.startsWith(other)){ line=line.slice(other.length); delta-=other.length; } line=mk+line; delta+=mk.length; }   // sinon on pose
+    neuf=t.slice(0,ls)+line+t.slice(lineEnd); selA=Math.max(ls, a+delta); selB=Math.max(ls, b+delta);
+  }
+  const anc=M.texte; M.texte=neuf; feReancrer(M, anc);
+  ta.value=neuf; _feAutosize(ta);
+  _feRenderMots(id); _feRenderEls(id); _feRenderMarks(id); _feInfobar(id); feuilleBrouillon(id);
+  try{ ta.focus(); ta.setSelectionRange(Math.max(0,selA), Math.max(0,selB)); }catch(e){}
+}
 function feuilleElementChamp(id, cle, champ, val){ const M=_feuilleModele[id]; const e=M&&(M.elements||[]).find(x=>x.cle===cle); if(!e) return; e[champ]=val; _feMarquerModifie(id); }
 function feuilleElementSuppr(id, cle){ const M=_feuilleModele[id]; if(!M) return; M.elements=(M.elements||[]).filter(x=>x.cle!==cle); _feMarquerModifie(id); _feRenderMots(id); _feRenderEls(id); _feRenderMarks(id); _feInfobar(id); }
 function feuilleMusique(id, val){ const M=_feuilleModele[id]; if(!M||M.musique===val) return; M.musique=val; _feMarquerModifie(id); }
