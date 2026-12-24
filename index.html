@@ -2117,7 +2117,7 @@ function chefsNoms(){
 // ⛔ DRAPEAU : la page du chef (sequencier.html) arrive au lot 3b, construite EN DERNIER sur le format final. Tant
 //    qu'elle n'existe pas, un bouton visible = lien mort. On pose donc toute la mécanique ici, prouvée par banc, mais
 //    les boutons CACHÉS. Le lot 3b passera SEQ_PARTAGE à true (et rien d'autre côté lien).
-const SEQ_PARTAGE = false;
+const SEQ_PARTAGE = true;   // BASCULE : la page sequencier.html existe → les boutons « copier le lien chef » deviennent visibles
 
 // Signe un lien séquencier POUR UN CHEF (prénom dans le jeton) via review-sign — la clé HMAC ne touche jamais le
 // navigateur. TTL 7 jours passé À L'APPEL. Page cible = sequencier.html (lot 3b). Renvoie '' si la signature échoue

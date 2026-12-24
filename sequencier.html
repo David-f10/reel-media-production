@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Séquencier</title>
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<script src="/ff-format.js"></script><!-- route B : convertisseur v1→v2 PARTAGÉ (window._FF) -->
+<style>
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#F4F5F7;color:#1E2230;min-height:100vh}
+  .wrap{max-width:720px;margin:0 auto;padding:16px 16px 60px}
+  .top{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid #E4E6EC;margin-bottom:14px}
+  .top b{color:#E63946;font-size:15px} .top .q{font-size:11px;color:#5A6072;font-family:monospace}
+  .page{background:#fff;border:1px solid #E4E6EC;border-radius:10px;padding:22px 24px;line-height:2}
+  h3.ff-titre{color:#15314A;font-size:1.08em;font-weight:600;margin:0}
+  p.ff-q{color:#2F6DB0;margin:0} p{margin:0}
+  ul,ol{margin:0;padding-left:1.5em} ul.ff-check{list-style:none;padding-left:1.5em}
+  ul.ff-check>li::before{content:"\2610 ";margin-left:-1.4em;color:#5A6072}
+  .el{background:rgba(55,138,221,.13);border-radius:2px}
+  .sug.barrer{text-decoration:line-through;text-decoration-color:#E63946} .sug.commenter{background:rgba(224,146,43,.22)}
+  .bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #E4E6EC;padding:10px 14px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+  .bar button{font:inherit;font-size:13px;padding:9px 14px;border:1px solid #CDD1DB;border-radius:8px;background:#fff;color:#1E2230;cursor:pointer}
+  .bar .v{background:#1D9E75;border-color:#1D9E75;color:#fff}
+  .msg{font-size:13px;color:#5A6072;text-align:center;padding:40px 0}
+  .liste{margin-top:14px} .liste .s{font-size:12px;color:#5A6072;padding:6px 0;border-top:1px solid #EEF0F3}
+  .err{color:#E63946}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><b class="logo">Réel Média</b> <span class="q" id="sujet"></span><span style="flex:1"></span><span class="q" id="qui"></span></div>
+  <div id="corps"><div class="msg">Chargement…</div></div>
+</div>
+<div class="bar" id="bar" style="display:none">
+  <button onclick="suggerer('barrer')">✂ Barrer le passage</button>
+  <button onclick="suggerer('commenter')">💬 Commenter</button>
+  <button class="v" onclick="valider()">✓ Valider le séquencier</button>
+</div>
+<script>
+'use strict';
+var FN='/.netlify/functions/sequencier-chef';
+var params=new URLSearchParams(location.search), TOKEN=params.get('t')||'';
+var ID='', M=null, JOURNAL=[], PRENOM='';
+function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+// id du sujet = champ 'i' du jeton (payload base64url lisible — l'id n'est pas secret ; la SIGNATURE, elle, est vérifiée serveur).
+function idDuJeton(t){ try{ var p=t.split('.')[0].replace(/-/g,'+').replace(/_/g,'/'); var d=JSON.parse(decodeURIComponent(escape(atob(p)))); return String(d.i||''); }catch(e){ return ''; } }
+function hdr(){ return { 'Content-Type':'application/json', 'x-review-token':TOKEN }; }
+
+// rendu LECTURE SEULE d'une enveloppe v2 (blocs/runs). Même structure que l'éditeur, sans édition.
+function runHtml(r){ var h=esc(r.t); if(r.u)h='<u>'+h+'</u>'; if(r.i)h='<i>'+h+'</i>'; if(r.b)h='<b>'+h+'</b>'; return h||'&nbsp;'; }
+function blocHtml(b){ var runs=(b.runs&&b.runs.length?b.runs:[{t:''}]).map(runHtml).join('')||'&nbsp;';
+  var st=''; if(b.align&&b.align!=='left')st+='text-align:'+b.align+';'; if((b.indent|0)>0)st+='padding-left:'+((b.indent|0)*1.6)+'em;'; st=st?' style="'+st+'"':'';
+  if(b.type==='titre')return '<h3 class="ff-titre"'+st+'>'+runs+'</h3>';
+  if(b.type==='question')return '<p class="ff-q"'+st+'>'+runs+'</p>';
+  return '<p'+st+'>'+runs+'</p>'; }
+function LISTE(t){ return t==='ol'?'ol':'ul'; }
+function docHtml(v2){ var bs=(v2&&v2.blocks)||[], h='', i=0;
+  while(i<bs.length){ var b=bs[i];
+    if(b.type==='ul'||b.type==='ol'||b.type==='check'){ var tag=LISTE(b.type), cls=b.type==='check'?' class="ff-check"':''; h+='<'+tag+cls+'>';
+      while(i<bs.length&&bs[i].type===b.type){ var x=bs[i]; h+='<li>'+((x.runs&&x.runs.length?x.runs:[{t:''}]).map(runHtml).join('')||'&nbsp;')+'</li>'; i++; } h+='</'+tag+'>'; }
+    else { h+=blocHtml(b); i++; } }
+  return h||'<p>(vide)</p>'; }
+
+function v2DuDoc(feuille){ if(!feuille) return {version:2,blocks:[{type:'p',runs:[{t:''}]}],news:[{texte:'',elements:[]}]};
+  if(feuille.version===2&&feuille.blocks) return feuille;
+  return window._FF.migrerV1V2(feuille); }   // doc v1 pas encore migré → on le lit quand même
+
+function render(){
+  var corps=document.getElementById('corps');
+  corps.innerHTML='<div class="page" id="page">'+docHtml(M)+'</div>'
+    +'<div class="liste" id="liste"></div>';
+  // suggestions existantes (liste simple, lecture)
+  var sug=JOURNAL.filter(function(e){return e.type==='barrer'||e.type==='ajouter'||e.type==='commenter';});
+  var val=JOURNAL.filter(function(e){return e.type==='valide';});
+  var l=document.getElementById('liste'); var html='';
+  if(sug.length) html+=sug.map(function(e){ return '<div class="s">'+esc(e.prenom||'?')+' — '+(e.type==='barrer'?'✂ barrer « '+esc(e.vise||'')+' »':e.type==='commenter'?'💬 « '+esc(e.vise||'')+' » : '+esc(e.texte||''):'➕ '+esc(e.texte||''))+'</div>'; }).join('');
+  if(val.length) html+='<div class="s" style="color:#1D9E75">✓ validé par '+val.map(function(e){return esc(e.prenom||'?');}).join(', ')+'</div>';
+  l.innerHTML=html;
+  document.getElementById('bar').style.display='flex';
+}
+
+function selOffsets(){ var s=window.getSelection(); if(!s||!s.rangeCount) return null; var rg=s.getRangeAt(0); if(rg.collapsed) return null;
+  var page=document.getElementById('page'); if(!page.contains(rg.startContainer)) return null;
+  function off(node,o){ var r=document.createRange(); r.setStart(page,0); try{ r.setEnd(node,o);}catch(e){return page.textContent.length;} return r.toString().length; }
+  var a=off(rg.startContainer,rg.startOffset), b=off(rg.endContainer,rg.endOffset); var lo=Math.min(a,b),hi=Math.max(a,b);
+  var t=(M&&M.news&&M.news[0]&&M.news[0].texte)||document.getElementById('page').textContent;
+  return { a:lo, b:hi, vise:rg.toString(), avant:t.slice(Math.max(0,lo-40),lo), apres:t.slice(hi,hi+40) }; }
+
+async function suggerer(type){
+  var o=selOffsets(); if(!o){ alert('Sélectionne d’abord un passage dans le texte.'); return; }
+  var payload={ type:type, a:o.a, b:o.b, vise:o.vise, avant:o.avant, apres:o.apres };
+  if(type==='commenter'){ var c=prompt('Commentaire :'); if(c==null||!c.trim()) return; payload.texte=c.trim(); }
+  try{ var r=await fetch(FN+'?id='+encodeURIComponent(ID)+'&action=journal',{method:'POST',headers:hdr(),body:JSON.stringify(payload)});
+    var d=await r.json().catch(function(){return{};}); if(r.ok&&d.ok){ await charger(); } else alert('Échec : '+(d.error||r.status)); }
+  catch(e){ alert('Échec réseau'); }
+}
+async function valider(){ if(!confirm('Valider ce séquencier ?')) return;
+  try{ var r=await fetch(FN+'?id='+encodeURIComponent(ID)+'&action=valide',{method:'POST',headers:hdr(),body:'{}'});
+    var d=await r.json().catch(function(){return{};}); if(r.ok&&d.ok){ await charger(); alert('Validé — merci !'); } else alert('Échec : '+(d.error||r.status)); }
+  catch(e){ alert('Échec réseau'); }
+}
+
+async function charger(){
+  if(!TOKEN){ document.getElementById('corps').innerHTML='<div class="msg err">Lien incomplet.</div>'; return; }
+  ID=idDuJeton(TOKEN);
+  try{
+    var r=await fetch(FN+'?id='+encodeURIComponent(ID)+'&action=lire',{headers:hdr()});
+    var d=await r.json().catch(function(){return{};});
+    if(!r.ok||!d.ok){ document.getElementById('corps').innerHTML='<div class="msg err">'+(r.status===401?'Lien invalide ou expiré.':'Lecture impossible.')+'</div>'; document.getElementById('bar').style.display='none'; return; }
+    M=v2DuDoc(d.feuille); JOURNAL=d.journal||[]; PRENOM=d.prenom||'';
+    document.getElementById('qui').textContent=PRENOM?('en tant que '+PRENOM):'';
+    render();
+  }catch(e){ document.getElementById('corps').innerHTML='<div class="msg err">Lecture impossible.</div>'; }
+}
+charger();
+</script>
+</body>
+</html>
