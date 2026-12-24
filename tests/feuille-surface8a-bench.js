@@ -55,7 +55,9 @@ const ID = 'ffffffffffffffffffffffffffffff8a';
       const cs = getComputedStyle(ed());
       out.edColor = cs.color; out.edBg = cs.backgroundColor;
 
-      // #3 : souligné d'élément (box-shadow) + AUCUNE étiquette en ligne
+      // #3 : souligné d'élément (box-shadow) + AUCUNE étiquette en ligne. Le souligné s'affiche en « Avec étiquettes »
+      // (bug 3) — on l'active pour cette vérif ; l'étiquette reste toujours un chip absolu, jamais un flux en ligne.
+      feuilleToggleEtiquettes(ID);
       const wUnder = [...bg().querySelectorAll('.w')].find(w => /inset/.test(w.getAttribute('style') || ''));
       out.souligne = !!wUnder;
       out.pasEtiquette = !bg().querySelector('.ff-lab') && !/FICHE|PHOTO|CURATION/.test(bg().textContent);
