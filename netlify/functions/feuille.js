@@ -24,7 +24,13 @@ const { authFonction } = require('./_funcauth');
 const MAX_FEUILLE = 200 * 1024;     // 200 Ko de JSON : très au-dessus d'un séquencier (dizaines de Ko), très en dessous des 500 Ko/requête
 const MAX_TEXTE = 100000, MAX_BLOC = 20000, MAX_NOM = 200, MAX_DATE = 20;
 const MAX_ELS = 100, MAX_LIEN = 2000, MAX_LEG = 300;                // lot 1b : éléments posés sur des indices de mots
-const PALETTE = new Set(['Fiche', 'Photo', 'Vidéo', 'Chiffre', 'Citation', 'Texte curation']);
+// Lot 0 — PALETTE ALIGNÉE sur le client (lot 8). AVANT, le serveur ne connaissait que l'ancienne palette, et
+// normElement faisait retomber TOUT type hors liste sur 'Fiche' : Facecam, Voix off et Son d'origine (absents ici)
+// étaient DÉTRUITS à chaque sauvegarde (vérifié par exécution). Désormais les 7 types du lot 8 survivent, et les
+// anciens types migrent à la lecture — même table que le client (FE_MIGRE) — sans écrire de valeur fausse.
+const PALETTE = new Set(["Étiquette d'accroche", 'Photo', 'Vidéo', 'Facecam', 'Texte curation', 'Voix off', "Son d'origine"]);
+const MIGRE_TYPE = { 'Chiffre': 'Texte curation', 'Citation': 'Texte curation', 'Fiche': "Étiquette d'accroche" };
+const DEFAUT_TYPE = "Étiquette d'accroche";
 const str = (v, n) => String(v == null ? '' : v).slice(0, n);
 const idxOuNull = (v) => Number.isInteger(v) && v >= 0 && v <= 100000 ? v : null;
 const normId = (s) => String(s || '').replace(/-/g, '').toLowerCase();
@@ -80,7 +86,7 @@ function normElement(e) {
   const o = (e && typeof e === 'object') ? e : {};
   return {
     cle: /^[a-z0-9_]{1,40}$/i.test(String(o.cle || '')) ? String(o.cle) : ('e_' + Math.random().toString(36).slice(2, 10)),
-    type: PALETTE.has(o.type) ? o.type : 'Fiche',
+    type: PALETTE.has(o.type) ? o.type : (MIGRE_TYPE[o.type] || DEFAUT_TYPE),   // lot 0 : 7 types conservés ; anciens migrés
     debut: idxOuNull(o.debut),
     fin: idxOuNull(o.fin),
     lien: str(o.lien, MAX_LIEN),

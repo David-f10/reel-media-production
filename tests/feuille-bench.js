@@ -87,7 +87,7 @@ async function call(method, { id = ID, rm, review, body, q } = {}) {
   console.log('\n\x1b[1mENVELOPPE 1b (additif : elements + musique)\x1b[0m');
   const env = { feuille: { musique: 'https://exemple/mus', news: [{ texte: 'un deux trois quatre', elements: [
     { type: 'Vidéo', debut: 1, fin: 2, lien: 'https://v', voixOff: true, sonBase: false, legende: 'plan' },
-    { type: 'PasDansLaPalette', debut: 0, fin: 'x', bidon: 42 },   // type hors palette → défaut ; fin invalide → null ; champ parasite ignoré
+    { type: 'PasDansLaPalette', debut: 0, fin: 'x', bidon: 42 },   // type inconnu → défaut (lot 0 : accroche) ; fin invalide → null ; champ parasite ignoré
   ] }] } };
   const sv2 = await call('PUT', { rm: { id: 'm1', code: 'OK' }, body: env });
   ok('⛔ #9 sauvegarde enrichie reste 1 set, 0 get/list/delete [' + JSON.stringify(sv2.j._ops) + ']',
@@ -97,8 +97,30 @@ async function call(method, { id = ID, rm, review, body, q } = {}) {
   ok('#9 musique globale + elements round-trip', F && F.musique === 'https://exemple/mus' && Array.isArray(els) && els.length === 2);
   ok('#9 Vidéo : lien + voixOff/sonBase + ancrage {debut,fin} conservés',
     els && els[0].type === 'Vidéo' && els[0].lien === 'https://v' && els[0].voixOff === true && els[0].sonBase === false && els[0].debut === 1 && els[0].fin === 2);
-  ok('#9 type hors palette → défaut Fiche ; fin invalide → null ; champ parasite retiré',
-    els && els[1].type === 'Fiche' && els[1].fin === null && els[1].bidon === undefined);
+  ok('#9 type inconnu → défaut « Étiquette d\'accroche » (lot 0) ; fin invalide → null ; champ parasite retiré',
+    els && els[1].type === "Étiquette d'accroche" && els[1].fin === null && els[1].bidon === undefined);
+
+  console.log('\n\x1b[1mLOT 0 — PALETTE SERVEUR ALIGNÉE (perte de données active)\x1b[0m');
+  // ⛔ Les 7 types du lot 8 DOIVENT survivre à l'aller-retour. AVANT le lot 0, Facecam/Voix off/Son d'origine
+  // (hors ancienne palette) retombaient en défaut à la sauvegarde → perte en prod. Mordant : remettre l'ancienne
+  // palette dans feuille.js fait retomber ces 3 types → cette assertion rougit.
+  const SEPT = ["Étiquette d'accroche", 'Photo', 'Vidéo', 'Facecam', 'Texte curation', 'Voix off', "Son d'origine"];
+  const envT = { feuille: { news: [{ texte: 'a b c d e f g h', elements: SEPT.map((t, i) => ({ cle: 'e' + i, type: t, debut: i, fin: i })) }] } };
+  await call('PUT', { rm: { id: 'm1', code: 'OK' }, body: envT });
+  const ldT = await call('GET', { rm: { id: 'm1', code: 'OK' } });
+  const elsT = ldT.j.feuille.news[0].elements, typesT = elsT.map(e => e.type);
+  ok('⛔ #L0-1 les 7 types du lot 8 survivent à l\'aller-retour serveur [' + JSON.stringify(typesT) + ']',
+    SEPT.every((t, i) => typesT[i] === t));
+  ok('⛔ #L0-2 les 3 régimes/Facecam ne retombent PAS en défaut [Facecam=' + typesT[3] + ' VoixOff=' + typesT[5] + ' Son=' + typesT[6] + ']',
+    typesT[3] === 'Facecam' && typesT[5] === 'Voix off' && typesT[6] === "Son d'origine");
+  // migration à la lecture des ANCIENS types (zéro perte) : Chiffre/Citation → Texte curation, Fiche → accroche.
+  const envM = { feuille: { news: [{ texte: 'a b c', elements: [
+    { cle: 'm0', type: 'Chiffre', debut: 0, fin: 0 }, { cle: 'm1', type: 'Citation', debut: 1, fin: 1 }, { cle: 'm2', type: 'Fiche', debut: 2, fin: 2 } ] }] } };
+  await call('PUT', { rm: { id: 'm1', code: 'OK' }, body: envM });
+  const ldM = await call('GET', { rm: { id: 'm1', code: 'OK' } });
+  const typesM = ldM.j.feuille.news[0].elements.map(e => e.type);
+  ok('#L0-3 anciens types migrés : Chiffre/Citation → Texte curation, Fiche → accroche [' + JSON.stringify(typesM) + ']',
+    typesM[0] === 'Texte curation' && typesM[1] === 'Texte curation' && typesM[2] === "Étiquette d'accroche");
 
   console.log('\n\x1b[1mBORNES\x1b[0m');
   const bad = await call('GET', { id: 'pas-un-id', rm: { id: 'm1', code: 'OK' } });
