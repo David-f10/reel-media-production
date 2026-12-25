@@ -61,9 +61,12 @@ exports.handler = async (event) => {
   const audience = body.audience === 'sequencier' ? 'sequencier' : '';
   let ttlJours = parseInt(body.ttlJours, 10);
   if (!(Number.isInteger(ttlJours) && ttlJours >= 1 && ttlJours <= 365)) ttlJours = undefined; // → défaut (365) dans signReview
+  // chefs : liste des prénoms de chefs, bornée, pour les boutons « Qui es-tu ? » de la page séquencier. Jamais
+  //         un chef précis signé dans le lien — l'identité se déclare à l'arrivée (lien générique, un par sujet).
+  const chefs = Array.isArray(body.chefs) ? body.chefs.map(c => String(c || '').slice(0, 80)).filter(Boolean).slice(0, 30) : undefined;
 
   try {
-    const t = signReview({ code, sujetId, média: String(body.média || 'Réel Média'), prenom, audience, ttlJours });
+    const t = signReview({ code, sujetId, média: String(body.média || 'Réel Média'), prenom, audience, chefs, ttlJours });
     return { statusCode: 200, headers, body: JSON.stringify({ ok: true, t }) };
   } catch (e) {
     return { statusCode: 500, headers, body: JSON.stringify({ ok: false, error: 'Signature impossible' }) };

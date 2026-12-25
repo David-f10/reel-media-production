@@ -21,9 +21,10 @@ let fails = 0;
 const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗ ') + n + (c ? '' : '\x1b[0m')); if (!c) fails++; };
 const ID = 'deadbeefdeadbeefdeadbeefdeadbeef';
 const AUTRE = 'feedfacefeedfacefeedfacefeedface';
-const tokSeq = signReview({ code: 'SEQ-1', sujetId: ID, média: 'Réel Média', prenom: 'Camille', audience: 'sequencier', ttlJours: 7 });
+// Lien GÉNÉRIQUE : le jeton ne porte PAS de prénom. Il porte la LISTE des chefs (signée) pour les boutons « Qui es-tu ? ».
+const tokSeq = signReview({ code: 'SEQ-1', sujetId: ID, média: 'Réel Média', audience: 'sequencier', chefs: ['Thierry', 'Camille'], ttlJours: 7 });
 const tokClient = signReview({ code: 'SEQ-1', sujetId: ID, média: 'Réel Média' });                 // lien client montage (pas de lane)
-const tokAutre = signReview({ code: 'SEQ-2', sujetId: AUTRE, média: 'Réel Média', prenom: 'X', audience: 'sequencier' });
+const tokAutre = signReview({ code: 'SEQ-2', sujetId: AUTRE, média: 'Réel Média', audience: 'sequencier', chefs: ['Thierry'] });
 
 async function call(method, { id = ID, tok, action, body } = {}) {
   const headers = {}; if (tok) headers['x-review-token'] = tok;
@@ -38,7 +39,7 @@ async function call(method, { id = ID, tok, action, body } = {}) {
 
   console.log('\n\x1b[1mLANE + SCOPE (fail-closed)\x1b[0m');
   const r1 = await call('GET', { tok: tokSeq, action: 'lire' });
-  ok('⛔ #1 jeton séquencier valide → lecture (feuille + journal + prénom du jeton) [' + (r1.j.prenom) + ']', r1.status === 200 && r1.j.feuille && r1.j.feuille.version === 2 && r1.j.prenom === 'Camille');
+  ok('⛔ #1 jeton séquencier valide → lecture (feuille v2 + les chefs pour « Qui es-tu ? ») [' + (r1.j.chefs || []).join(',') + ']', r1.status === 200 && r1.j.feuille && r1.j.feuille.version === 2 && Array.isArray(r1.j.chefs) && r1.j.chefs.indexOf('Thierry') >= 0 && r1.j.chefs.indexOf('Camille') >= 0);
   const r2 = await call('GET', { tok: tokClient, action: 'lire' });
   ok('⛔ #2 jeton CLIENT montage (sans lane) → 401 (les lanes ne se croisent pas) [' + r2.status + ']', r2.status === 401);
   const r3 = await call('GET', { tok: tokAutre, action: 'lire' });
@@ -46,13 +47,20 @@ async function call(method, { id = ID, tok, action, body } = {}) {
   const r4 = await call('GET', { action: 'lire' });
   ok('⛔ #4 aucun jeton → 401', r4.status === 401);
 
-  console.log('\n\x1b[1mAJOUT SEUL + prénom serveur\x1b[0m');
-  const r5 = await call('POST', { tok: tokSeq, action: 'journal', body: { type: 'barrer', a: 0, b: 2, vise: 'le', prenom: 'PIRATE' } });
-  ok('⛔ #5 suggestion : prénom estampillé DU JETON, jamais le corps [' + (r5.j.entree && r5.j.entree.prenom) + ']', r5.status === 200 && r5.j.entree && r5.j.entree.prenom === 'Camille');
-  const r6 = await call('POST', { tok: tokSeq, action: 'valide', body: {} });
-  ok('⛔ #6 valide : ajout seul (une entrée de journal)', r6.status === 200 && r6.j.entree && r6.j.entree.type === 'valide' && r6.j.entree.prenom === 'Camille');
+  console.log('\n\x1b[1mAJOUT SEUL + identité déclarée à l\'arrivée\x1b[0m');
+  // David : jeton SANS prénom + choix « Thierry » à l'arrivée → la suggestion est signée Thierry.
+  const r5 = await call('POST', { tok: tokSeq, action: 'journal', body: { type: 'barrer', a: 0, b: 2, vise: 'le', prenom: 'Thierry' } });
+  ok('⛔ #5 suggestion signée par le CHOIX à l\'arrivée (Thierry), pas par le jeton [' + (r5.j.entree && r5.j.entree.prenom) + ']', r5.status === 200 && r5.j.entree && r5.j.entree.prenom === 'Thierry');
+  // ⛔ un prénom HORS de la liste des chefs signés est refusé → on n'écrit jamais sous un nom hors équipe.
+  const r5b = await call('POST', { tok: tokSeq, action: 'journal', body: { type: 'barrer', a: 0, b: 2, vise: 'le', prenom: 'PIRATE' } });
+  ok('⛔ #5b prénom hors des chefs du jeton → 401, rien écrit [' + r5b.status + ']', r5b.status === 401);
+  // ⛔ écrire sans se déclarer → 401
+  const r5c = await call('POST', { tok: tokSeq, action: 'journal', body: { type: 'barrer', a: 0, b: 2, vise: 'le' } });
+  ok('⛔ #5c aucune identité déclarée → 401 [' + r5c.status + ']', r5c.status === 401);
+  const r6 = await call('POST', { tok: tokSeq, action: 'valide', body: { prenom: 'Camille' } });
+  ok('⛔ #6 valide : ajout seul, signé par le choix (Camille)', r6.status === 200 && r6.j.entree && r6.j.entree.type === 'valide' && r6.j.entree.prenom === 'Camille');
   const r7 = await call('GET', { tok: tokSeq, action: 'lire' });
-  ok('⛔ #7 le journal contient les 2 ajouts (jamais écrasés)', r7.j.journal && r7.j.journal.length === 2);
+  ok('⛔ #7 le journal contient les 2 ajouts acceptés (jamais écrasés ; les refus n\'ont rien écrit)', r7.j.journal && r7.j.journal.length === 2);
   // ⛔ AUCUN PUT : une tentative PUT n'a pas de route (le doc n'est jamais écrasable depuis ici)
   const r8 = await call('PUT', { tok: tokSeq, body: { feuille: { blocks: [] } } });
   ok('⛔ #8 PUT refusé (aucun écrasement du document possible depuis la page chef) [' + r8.status + ']', r8.status === 404 || r8.status === 405);

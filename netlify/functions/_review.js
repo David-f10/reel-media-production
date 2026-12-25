@@ -27,7 +27,7 @@ function _secret() {
 //       cette valeur, et la lane client (review.html) ne la pose pas → un jeton ne traverse pas d'une lane à l'autre.
 // ⛔ ttlJours est passé À L'APPEL (le lien chef demande 7 jours) ; TTL_JOURS_DEFAUT (365) reste le défaut des liens
 //    clients DÉJÀ émis — ne JAMAIS le baisser pour raccourcir le lien chef, ça les ferait tous expirer d'un coup.
-function signReview({ code, sujetId, média, prenom, audience, ttlJours = TTL_JOURS_DEFAUT }) {
+function signReview({ code, sujetId, média, prenom, audience, chefs, ttlJours = TTL_JOURS_DEFAUT }) {
   const secret = _secret();
   if (!secret) throw new Error('REVIEW_SIGN_SECRET manquant');
   if (!code || !sujetId) throw new Error('Paramètres manquants (code, sujetId)');
@@ -35,6 +35,9 @@ function signReview({ code, sujetId, média, prenom, audience, ttlJours = TTL_JO
   const data = { c: String(code), i: String(sujetId), e: exp, m: String(média || 'Réel Média') };
   if (prenom) data.p = String(prenom);
   if (audience) data.a = String(audience);
+  // k : les chefs de l'équipe, pour que la page « Qui es-tu ? » les propose. Signés donc non falsifiables ;
+  //     ne servent qu'à l'affichage des boutons — l'identité reste SELF-DÉCLARÉE à l'arrivée (choix du lecteur).
+  if (Array.isArray(chefs) && chefs.length) data.k = chefs.map(c => String(c)).filter(Boolean).slice(0, 30);
   const payload = Buffer.from(JSON.stringify(data)).toString('base64url');
   const sig = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
   return payload + '.' + sig;
@@ -59,8 +62,10 @@ function verifyReview(token) {
     if (!data || typeof data.c !== 'string' || typeof data.i !== 'string' || typeof data.e !== 'number') return { ok: false };
     if (Math.floor(Date.now() / 1000) > data.e) return { ok: false }; // expiré
     // p (prénom chef) et a (lane) : optionnels, renvoyés tels quels s'ils sont des chaînes (sinon vide).
+    // k (chefs) : optionnel, pour les boutons « Qui es-tu ? » ; chaînes seulement.
     return { ok: true, code: data.c, sujetId: data.i, exp: data.e,
-      prenom: typeof data.p === 'string' ? data.p : '', audience: typeof data.a === 'string' ? data.a : '' };
+      prenom: typeof data.p === 'string' ? data.p : '', audience: typeof data.a === 'string' ? data.a : '',
+      chefs: Array.isArray(data.k) ? data.k.filter(x => typeof x === 'string') : [] };
   } catch (e) {
     return { ok: false };
   }
