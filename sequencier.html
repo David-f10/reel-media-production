@@ -42,7 +42,8 @@
 'use strict';
 var FN='/.netlify/functions/sequencier-chef';
 var params=new URLSearchParams(location.search), TOKEN=params.get('t')||'';
-var ID='', M=null, JOURNAL=[], PRENOM='';
+var ID='', M=null, JOURNAL=[], PRENOM='', CHEFS=[];
+function quiCle(){ return 'seq-qui-'+ID; }
 function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
 // id du sujet = champ 'i' du jeton (payload base64url lisible — l'id n'est pas secret ; la SIGNATURE, elle, est vérifiée serveur).
 function idDuJeton(t){ try{ var p=t.split('.')[0].replace(/-/g,'+').replace(/_/g,'/'); var d=JSON.parse(decodeURIComponent(escape(atob(p)))); return String(d.i||''); }catch(e){ return ''; } }
@@ -88,16 +89,33 @@ function selOffsets(){ var s=window.getSelection(); if(!s||!s.rangeCount) return
   var t=(M&&M.news&&M.news[0]&&M.news[0].texte)||document.getElementById('page').textContent;
   return { a:lo, b:hi, vise:rg.toString(), avant:t.slice(Math.max(0,lo-40),lo), apres:t.slice(hi,hi+40) }; }
 
+// « Qui es-tu ? » — le lien est GÉNÉRIQUE : l'identité se déclare ici, et sert à signer suggestions et validations
+// (plus le jeton). Choix gardé pour la session (sessionStorage). Boutons = les chefs signés dans le jeton.
+function choisirIdentite(apres){
+  var ov=document.createElement('div'); ov.id='qui-ov';
+  ov.style.cssText='position:fixed;inset:0;z-index:50;background:rgba(20,25,40,.55);display:flex;align-items:center;justify-content:center;padding:16px';
+  var btns=(CHEFS.length?CHEFS:[]).map(function(c){ return '<button type="button" data-chef="'+esc(c)+'" style="font:inherit;font-size:15px;padding:12px 14px;border:1px solid #CDD1DB;border-radius:9px;background:#fff;color:#1E2230;cursor:pointer;text-align:left">'+esc(c)+'</button>'; }).join('');
+  var fallback=CHEFS.length?'':'<input id="qui-txt" placeholder="Ton prénom" style="font:inherit;font-size:15px;padding:11px 12px;border:1px solid #CDD1DB;border-radius:9px"><button type="button" id="qui-ok" style="font:inherit;font-size:15px;padding:11px 14px;border:1px solid #1D9E75;border-radius:9px;background:#1D9E75;color:#fff;cursor:pointer">Continuer</button>';
+  ov.innerHTML='<div style="background:#fff;border-radius:12px;padding:22px;width:360px;max-width:100%;box-shadow:0 18px 50px rgba(20,25,40,.3)">'
+    +'<div style="font-weight:600;font-size:16px;margin-bottom:4px">Qui es-tu ?</div>'
+    +'<div style="font-size:12px;color:#5A6072;margin-bottom:14px">Pour signer tes corrections et ta validation.</div>'
+    +'<div style="display:flex;flex-direction:column;gap:8px">'+btns+fallback+'</div></div>';
+  function prendre(nom){ nom=String(nom||'').trim(); if(!nom) return; PRENOM=nom; try{ sessionStorage.setItem(quiCle(),nom); }catch(e){} document.getElementById('qui').textContent='en tant que '+nom; ov.remove(); if(apres) apres(); }
+  ov.addEventListener('click',function(e){ var b=e.target.closest&&e.target.closest('button[data-chef]'); if(b){ prendre(b.dataset.chef); return; }
+    if(e.target.id==='qui-ok'){ var i=document.getElementById('qui-txt'); prendre(i&&i.value); } });
+  document.body.appendChild(ov);
+}
 async function suggerer(type){
+  if(!PRENOM){ choisirIdentite(null); return; }
   var o=selOffsets(); if(!o){ alert('Sélectionne d’abord un passage dans le texte.'); return; }
-  var payload={ type:type, a:o.a, b:o.b, vise:o.vise, avant:o.avant, apres:o.apres };
+  var payload={ type:type, prenom:PRENOM, a:o.a, b:o.b, vise:o.vise, avant:o.avant, apres:o.apres };
   if(type==='commenter'){ var c=prompt('Commentaire :'); if(c==null||!c.trim()) return; payload.texte=c.trim(); }
   try{ var r=await fetch(FN+'?id='+encodeURIComponent(ID)+'&action=journal',{method:'POST',headers:hdr(),body:JSON.stringify(payload)});
     var d=await r.json().catch(function(){return{};}); if(r.ok&&d.ok){ await charger(); } else alert('Échec : '+(d.error||r.status)); }
   catch(e){ alert('Échec réseau'); }
 }
-async function valider(){ if(!confirm('Valider ce séquencier ?')) return;
-  try{ var r=await fetch(FN+'?id='+encodeURIComponent(ID)+'&action=valide',{method:'POST',headers:hdr(),body:'{}'});
+async function valider(){ if(!PRENOM){ choisirIdentite(null); return; } if(!confirm('Valider ce séquencier ?')) return;
+  try{ var r=await fetch(FN+'?id='+encodeURIComponent(ID)+'&action=valide',{method:'POST',headers:hdr(),body:JSON.stringify({prenom:PRENOM})});
     var d=await r.json().catch(function(){return{};}); if(r.ok&&d.ok){ await charger(); alert('Validé — merci !'); } else alert('Échec : '+(d.error||r.status)); }
   catch(e){ alert('Échec réseau'); }
 }
@@ -109,9 +127,12 @@ async function charger(){
     var r=await fetch(FN+'?id='+encodeURIComponent(ID)+'&action=lire',{headers:hdr()});
     var d=await r.json().catch(function(){return{};});
     if(!r.ok||!d.ok){ document.getElementById('corps').innerHTML='<div class="msg err">'+(r.status===401?'Lien invalide ou expiré.':'Lecture impossible.')+'</div>'; document.getElementById('bar').style.display='none'; return; }
-    M=v2DuDoc(d.feuille); JOURNAL=d.journal||[]; PRENOM=d.prenom||'';
+    M=v2DuDoc(d.feuille); JOURNAL=d.journal||[]; CHEFS=Array.isArray(d.chefs)?d.chefs:[];
+    // identité : restaurée depuis la session (validée contre les chefs du jeton), sinon demandée à l'arrivée.
+    if(!PRENOM){ var mem=''; try{ mem=sessionStorage.getItem(quiCle())||''; }catch(e){} if(mem&&(!CHEFS.length||CHEFS.indexOf(mem)>=0)) PRENOM=mem; }
     document.getElementById('qui').textContent=PRENOM?('en tant que '+PRENOM):'';
     render();
+    if(!PRENOM) choisirIdentite(null);
   }catch(e){ document.getElementById('corps').innerHTML='<div class="msg err">Lecture impossible.</div>'; }
 }
 charger();

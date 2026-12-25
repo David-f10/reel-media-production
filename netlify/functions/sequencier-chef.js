@@ -3,14 +3,16 @@
 // SUGGÉRER des corrections et VALIDER — sans compte. Fonction SÉPARÉE de la lane client (review.html) : aucune
 // donnée client n'y transite, et l'inverse non plus.
 //
-//   GET  ?id=<sujetId>&action=lire     → { ok, feuille, journal, prenom }   (lecture)
+//   GET  ?id=<sujetId>&action=lire     → { ok, feuille, journal, chefs }   (lecture + chefs pour « Qui es-tu ? »)
 //   POST ?id=<sujetId>&action=journal  → ajoute une suggestion (barrer/ajouter/commenter)   (AJOUT SEUL)
 //   POST ?id=<sujetId>&action=valide   → ajoute un « valide »                               (AJOUT SEUL)
 //
 // ⛔ GARDES (fail-closed) :
 //   • Jeton de review OBLIGATOIRE, SCOPÉ à CE sujet (sujetId) ET de lane 'sequencier' (audience). Un lien client
 //     montage (sans lane) est REFUSÉ → les deux lanes ne se croisent pas.
-//   • Le prénom est pris DANS LE JETON (signé), jamais le corps : on n'écrit pas au nom d'un autre chef.
+//   • LIEN GÉNÉRIQUE : le jeton ne porte plus de prénom. L'identité se DÉCLARE à l'arrivée (page « Qui es-tu ? »).
+//     Le prénom d'une suggestion vient du corps, mais DOIT être l'un des chefs signés dans le jeton (data.k) —
+//     on n'écrit donc jamais sous un nom hors de l'équipe. Pas de chef déclaré → 401, rien n'est écrit.
 //   • AUCUN PUT : la page du chef n'écrase JAMAIS le document. Elle n'AJOUTE qu'au journal (clé Blobs par entrée).
 //   • CORS '*' tenable ici : c'est le JETON qui garde (pas l'origine), et le rayon est minuscule (ajout au journal
 //     d'un seul sujet). Le PUT membre reste dans feuille.js, inaccessible depuis cette fonction.
@@ -50,7 +52,11 @@ exports.handler = async (event) => {
   if (!az.ok || az.kind !== 'review' || !az.review || az.review.audience !== 'sequencier') {
     return { statusCode: 401, headers, body: JSON.stringify({ ok: false, error: 'Lien invalide ou expiré' }) };
   }
-  const prenom = str(az.review.prenom, 80);
+  // Chefs signés dans le jeton → boutons « Qui es-tu ? ». L'identité d'écriture se déclare à l'arrivée (corps),
+  // mais DOIT être l'un de ces chefs (sinon on refuse). Lien générique : jamais de prénom dans le jeton.
+  const chefs = Array.isArray(az.review.chefs) ? az.review.chefs.map(c => str(c, 80)).filter(Boolean) : [];
+  const declare = str(body.prenom, 80).trim();
+  const prenom = chefs.length ? (chefs.find(c => c === declare) || '') : declare;
 
   let store;
   try { store = getFeuilleStore(); } catch (e) { return { statusCode: 500, headers, body: JSON.stringify({ ok: false, error: 'store' }) }; }
@@ -64,8 +70,10 @@ exports.handler = async (event) => {
       const res = await store.list({ prefix: cle + '/j/' });
       const keys = (res && res.blobs ? res.blobs.map(b => b.key) : []).sort();
       const journal = []; for (const k of keys) { const e = await store.get(k, { type: 'json' }); if (e) journal.push(e); }
-      return { statusCode: 200, headers, body: JSON.stringify({ ok: true, feuille: feuille || null, journal, prenom }) };
+      return { statusCode: 200, headers, body: JSON.stringify({ ok: true, feuille: feuille || null, journal, chefs }) };
     }
+    // ⛔ écrire exige une identité déclarée ET valide (un des chefs signés) : sinon on n'écrit rien.
+    if (event.httpMethod === 'POST' && !prenom) return { statusCode: 401, headers, body: JSON.stringify({ ok: false, error: 'Dis qui tu es pour suggérer' }) };
     if (event.httpMethod === 'POST' && action === 'journal') {
       const t = body.type; if (!JSUG.has(t)) return { statusCode: 400, headers, body: JSON.stringify({ ok: false, error: 'type inconnu' }) };
       const E = { id: Date.now().toString(36) + rnd6(), type: t, prenom, heure: new Date().toISOString(),
