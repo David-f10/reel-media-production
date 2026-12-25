@@ -82,6 +82,11 @@
    Source unique → les deux ne peuvent pas diverger, l'alignement du calque tient à toute taille (garde #6). */
 .ff-ed,.ff-bg{font:inherit;font-size:var(--ff-fs,16px);line-height:2.05;letter-spacing:0;padding:24px 28px;white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;box-sizing:border-box}
 .ff-taille{display:flex;align-items:center;gap:2px} .ff-taille button{font:inherit;font-size:12px;width:22px;height:22px;line-height:1;padding:0;border:1px solid var(--border2);background:var(--bg4);color:var(--text);border-radius:5px;cursor:pointer} .ff-taille .lbl{font-size:11px;color:var(--text2);min-width:34px;text-align:center}
+.ff-plus{position:relative;display:inline-flex}
+.ff-plus-menu{position:absolute;right:0;top:calc(100% + 6px);min-width:180px;background:#fff;border:1px solid #E4E6EC;border-radius:8px;box-shadow:0 10px 28px rgba(20,25,40,.2);padding:4px;display:none;z-index:10075}
+.ff-plus-menu.on{display:block}
+.ff-plus-menu button{display:block;width:100%;text-align:left;font:inherit;font-size:12px;padding:8px 10px;border:0;background:none;color:#1E2230;cursor:pointer;border-radius:5px}
+.ff-plus-menu button:hover{background:#F4F5F7}
 /* ⛔ .ff-win .ff-ed (0,2,0) l'emporte sur la règle lot 6 « .ff-win textarea » (0,1,1) qui met fond blanc + texte
    sombre : ICI la textarea doit être TRANSPARENTE (fond + texte), sinon elle est opaque et cache le calque. */
 .ff-win .ff-ed{position:relative;z-index:2;display:block;width:100%;min-height:360px;margin:0;border:0;resize:none;outline:none;background:transparent;color:transparent;caret-color:#23283a;overflow:hidden}
@@ -1512,7 +1517,7 @@ function openDetail(id, forcePadOpen=false){
     </div>
     <div class="field" id="feuille-wrap-${id}" style="margin-bottom:12px">
       <div class="field-label" style="margin-bottom:6px">Séquencier dans HAVANA</div>
-      <div id="feuille-fiche-${id}"><div style="display:flex;gap:6px"><button type="button" class="nav-btn" onclick="ouvrirFenetreFeuille('${id}')" style="flex:1;font-size:13px;padding:9px 12px">✍ Écrire le séquencier</button>${SEQ_PARTAGE?`<button type="button" class="nav-btn" onclick="copierLienSequencier('${id}')" title="Copier le lien de relecture pour le chef" style="font-size:13px;padding:9px 12px;white-space:nowrap">🔗 Lien chef</button>`:''}</div></div>
+      <div id="feuille-fiche-${id}"><div style="display:flex;gap:6px"><button type="button" class="nav-btn" onclick="ouvrirFenetreFeuille('${id}')" style="flex:1;font-size:13px;padding:9px 12px">✍ Écrire le séquencier</button>${SEQ_PARTAGE?`<button type="button" class="nav-btn" onclick="copierLienSequencier('${id}')" title="Partager le séquencier au chef pour relecture" style="font-size:13px;padding:9px 12px;white-space:nowrap">🔗 Partager</button>`:''}</div></div>
     </div>
     ${s.format==='Brand' ? `
       <div class="brand-seq-actions" style="display:flex;gap:8px;margin-bottom:4px;flex-wrap:wrap">
@@ -2140,17 +2145,51 @@ async function genererLienSequencier(sujetId, chefPrenom){
   return `${base}sequencier.html?code=${encodeURIComponent(code)}&t=${encodeURIComponent(t)}`;
 }
 
-// Copier le lien séquencier : un seul chef → silencieux (chefParDefaut) ; plusieurs → menu (jamais deviné). Puis
-// signe, copie, et déclenche la notif AU CHEF VISÉ (même mécanique createNotif que « Lien sequencier »).
+// Chef visé : d'ABORD le chef de la fiche (s.chef = « Chef responsable » Notion, déjà utilisé pour notifier
+// ailleurs), sinon chefParDefaut(), sinon (dans le panneau) « changer » ouvre le menu. On OUVRE UN PANNEAU — la
+// notification ne part QUE sur « Copier et prévenir », jamais à l'ouverture.
 async function copierLienSequencier(sujetId, chefForce){
-  const chefs = chefsNoms();
-  if(!chefForce && chefs.length > 1){ _choisirChefSequencier(sujetId, chefs); return; }
-  const chef = chefForce || chefParDefaut();
+  const s = sujets.find(x => x.id === sujetId);
+  const chef = chefForce || (s && s.chef) || chefParDefaut();
   if(!chef){ toast('Aucun chef dans l\'équipe — ajoute-en un','err'); return; }
   const lien = await genererLienSequencier(sujetId, chef);
   if(!lien){ toast('Impossible de générer le lien signé — réessaie','err'); return; }
-  try{ await navigator.clipboard.writeText(lien); toast('Lien séquencier copié pour '+chef+' 🔗','ok'); }
-  catch(e){ toast('Lien prêt pour '+chef,'ok'); }
+  _ouvrirPartage(sujetId, chef, lien);
+}
+function _ouvrirPartage(sujetId, chef, lien){
+  const s = sujets.find(x => x.id === sujetId);
+  const estResp = !!(s && s.chef && s.chef === chef);
+  const prev = document.getElementById('feuille-partage'); if(prev) prev.remove();
+  const ov = document.createElement('div'); ov.id='feuille-partage'; ov.style.cssText='position:fixed;inset:0;z-index:10095;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:16px';
+  ov.innerHTML = `<div style="background:var(--bg3);border:1px solid var(--border);border-radius:var(--r);padding:20px;width:440px;max-width:100%">
+    <div style="font-weight:600;color:var(--text);margin-bottom:12px">Partager pour relecture</div>
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;background:var(--bg4);border:1px solid var(--border);border-radius:8px;padding:10px 12px">
+      <div style="flex:1;min-width:0"><div style="font-size:13px;color:var(--text)"><b>${escapeHtml(chef)}</b></div><div style="font-size:11px;color:var(--text2)">${estResp?'chef responsable de ce sujet':'chef choisi'}</div></div>
+      <button type="button" class="nav-btn" data-changer="1" style="font-size:12px">changer</button>
+    </div>
+    <div style="display:flex;gap:6px;margin-bottom:8px">
+      <input type="text" id="feuille-partage-lien" readonly value="${escapeHtml(lien)}" onclick="this.select()" style="flex:1;min-width:0;font-size:12px;font-family:var(--mono)">
+      <button type="button" class="nav-btn" data-copier="1" style="white-space:nowrap">Copier</button>
+    </div>
+    <div style="font-size:11px;color:var(--text2);margin-bottom:6px">Expire dans 7 jours · signé pour ${escapeHtml(chef)}, utilisable par lui seul.</div>
+    <div style="font-size:12px;color:var(--text2);margin-bottom:16px">Il pourra <b>lire</b>, <b>suggérer des corrections</b> et <b>valider</b> — sans se connecter.</div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+      <button type="button" class="nav-btn" data-annuler="1" style="font-size:12px">Annuler</button>
+      <button type="button" class="nav-btn primary" data-prevenir="1">Copier et prévenir ${escapeHtml(chef)}</button>
+    </div>
+  </div>`;
+  const copier = async ()=>{ try{ await navigator.clipboard.writeText(lien); toast('Lien copié 🔗','ok'); }
+    catch(e){ const i=document.getElementById('feuille-partage-lien'); if(i) i.select(); toast('Sélectionne et copie le lien','ok'); } };
+  ov.addEventListener('click', async (e)=>{
+    if(e.target===ov || e.target.dataset.annuler){ ov.remove(); return; }
+    if(e.target.dataset.changer){ ov.remove(); _choisirChefSequencier(sujetId, chefsNoms()); return; }
+    if(e.target.dataset.copier){ await copier(); return; }
+    if(e.target.dataset.prevenir){ await copier(); ov.remove(); await _notifierPartage(sujetId, chef); return; }
+  });
+  document.body.appendChild(ov);
+}
+// Notification au chef visé — UNIQUEMENT depuis « Copier et prévenir ». Même mécanique que « Lien sequencier ».
+async function _notifierPartage(sujetId, chef){
   const s = sujets.find(x => x.id === sujetId);
   if(chef && currentUser && chef !== currentUser.nom){
     await avecLotNotifs(async () => { await createNotif('nouveau_sujet', sujetId, s?.code||'', s?.titre||'', chef, currentUser.nom,
@@ -7755,6 +7794,10 @@ function feuilleTaille(id, delta){
   try{ document.querySelectorAll('.ff-tpct').forEach(e=>e.textContent=pct+'%'); }catch(e){}   // B3 : % dans la barre d'outils riche
   const ta=_feuilleTA(id); if(ta) _feAutosize(ta); _feRenderMarks(id); _feMenuCacher();   // reflow → ré-ajuste la hauteur, redessine les marques
 }
+// menu ⋯ du bandeau (range l'export JSON). Toggle + fermeture au clic en dehors.
+function _feTogglePlus(id){ const m=document.getElementById('feuille-plus-'+id); if(!m) return;
+  const on=m.classList.toggle('on');
+  if(on){ setTimeout(()=>{ const away=(e)=>{ if(!e.target.closest || !e.target.closest('.ff-plus')){ m.classList.remove('on'); document.removeEventListener('click', away, true); } }; document.addEventListener('click', away, true); }, 0); } }
 // infobar : nombre d'éléments + durée estimée (lot 6, validée). Recalculée en place à chaque frappe, sans re-render global.
 function _feInfobarHTML(id){ const M=_feuilleModele[id]||_feModeleVide(), n=(M.elements||[]).length; return `<span class="n">${n} élément${n>1?'s':''}</span><span>· ${_feDuree(M.texte)}</span>`; }
 function _feInfobar(id){ const h=_feInfobarHTML(id); ['feuille-infon-','feuille-infor-'].forEach(pfx=>{ const e=document.getElementById(pfx+id); if(e) e.innerHTML=h; }); }   // bug 2 : rafraîchit les DEUX en-têtes (gauche + droite)
@@ -8031,9 +8074,9 @@ function ouvrirFenetreFeuille(id){
       <span class="ff-titre">${s?escapeHtml((s.code||'')+' · '+(s.format||'')):'Séquencier'}</span>
       <span class="ff-etat" id="feuille-stat-${id}"></span>
       <span class="ff-sp"></span>
-      <div class="ff-taille" title="Taille du texte"><button type="button" onclick="feuilleTaille('${id}',-1)" aria-label="Réduire">A−</button><span class="lbl" id="feuille-taille-lbl">${_feTailleGet()}%</span><button type="button" onclick="feuilleTaille('${id}',1)" aria-label="Agrandir">A+</button></div>
-      ${SEQ_PARTAGE?`<button class="ff-tbtn" onclick="copierLienSequencier('${id}')" title="Copier le lien de relecture pour le chef">🔗 Lien chef</button>`:''}
-      <button class="ff-tbtn" onclick="exporterSequencierJSON('${id}')" title="Exporter ce séquencier en JSON (sauvegarde / mesure)">⬇ JSON</button>
+      ${SEQ_PARTAGE?`<button class="ff-tbtn" onclick="copierLienSequencier('${id}')" title="Partager le séquencier au chef pour relecture">Partager pour relecture</button>`:''}
+      <div class="ff-plus"><button class="ff-tbtn" onclick="_feTogglePlus('${id}')" title="Plus" aria-label="Plus">⋯</button>
+        <div class="ff-plus-menu" id="feuille-plus-${id}"><button type="button" onclick="_feTogglePlus('${id}');exporterSequencierJSON('${id}')">⬇ Exporter le JSON</button></div></div>
       <button class="ff-tbtn rouge" id="feuille-btn-rel-${id}" onclick="feuilleBoutonRelecture('${id}')">Relecture des chefs</button>
       <button class="ff-tbtn" onclick="fermerFenetreFeuille()">Fermer</button>
     </div>
