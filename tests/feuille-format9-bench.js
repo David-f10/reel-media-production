@@ -29,6 +29,8 @@ const ID = 'f9f9f9f9f9f9f9f9f9f9f9f9f9f9f900';
     await page.goto('http://127.0.0.1:' + port + '/');
     await page.waitForFunction(() => typeof feuilleFormater === 'function' && typeof feuilleSelMenu === 'function', { timeout: 8000 });
     const r = await page.evaluate((ID) => {
+      window.__FEUILLE_RICHE__ = false; // force la surface textarea heritee ; la bascule rend riche par defaut
+      
       const out = {};
       const win = document.createElement('div'); win.className = 'ff-win'; document.body.appendChild(win);
       const sf = document.createElement('div'); sf.id = 'feuille-surface-' + ID; win.appendChild(sf);

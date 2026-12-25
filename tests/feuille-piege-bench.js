@@ -33,6 +33,8 @@ const ID = 'cccccccccccccccccccccccccccccccc';
     await page.goto('http://127.0.0.1:' + port + '/');
     await page.waitForFunction(() => typeof feuilleSauver === 'function' && typeof feuilleEditInput === 'function', { timeout: 8000 });
     const r = await page.evaluate(async (ID) => {
+      window.__FEUILLE_RICHE__ = false; // force la surface textarea heritee ; la bascule rend riche par defaut
+      
       const puts = [];
       window.fetch = (url, opt) => { if (opt && opt.method === 'PUT') puts.push(String(opt.body || '')); return Promise.resolve({ ok: true, status: 200, json: async () => ({ ok: true }) }); };
       const texteDuDernierPut = () => { try { return JSON.parse(puts[puts.length - 1]).feuille.news[0].texte; } catch (e) { return null; } };

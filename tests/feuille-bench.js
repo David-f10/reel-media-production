@@ -164,6 +164,31 @@ async function call(method, { id = ID, rm, review, body, q } = {}) {
   const ext = await call('POST', { rm: { id: 'm1', code: 'EXT' }, q: JQ, body: { type: 'valide' } });
   ok('⛔ #15 POST journal d\'un Externe → 403 [' + ext.status + ']', ext.status === 403);
 
+  console.log('\n\x1b[1mROUTE B — PERSISTANCE v2 (blocs/runs + projection) + ARCHIVE v1\x1b[0m');
+  const IDV = 'cafecafecafecafecafecafecafecafe';
+  // #V1 : enregistrer une enveloppe v2 → stockée en v2, projection RECALCULÉE depuis les runs, blocs conservés
+  const envV2 = { feuille: { version: 2, musique: 'https://m', blocks: [
+    { id: 'b0', type: 'titre', runs: [{ t: 'Le titre' }] },
+    { id: 'b1', type: 'p', align: 'center', indent: 2, runs: [{ t: 'un ' }, { t: 'gras', b: true }, { t: ' fin' }] },
+  ], news: [{ texte: 'ignorée', elements: [{ type: 'Photo', debut: 0, fin: 1 }] }] } };
+  const svV = await call('PUT', { id: IDV, rm: { id: 'm1', code: 'OK' }, body: envV2 });
+  ok('⛔ #V1 sauvegarde v2 = 1 set, 0 get (pas d\'archive) [' + JSON.stringify(sv.j._ops) + ']', svV.status === 200 && svV.j._ops.set === 1 && svV.j._ops.get === 0);
+  const ldV = await call('GET', { id: IDV, rm: { id: 'm1', code: 'OK' } });
+  const FV = ldV.j.feuille;
+  ok('⛔ #V2 relu en v2 : blocs conservés (titre/p + align + indent + runs) + projection recalculée',
+    FV && FV.version === 2 && Array.isArray(FV.blocks) && FV.blocks[0].type === 'titre' && FV.blocks[1].align === 'center' && FV.blocks[1].indent === 2
+    && FV.blocks[1].runs.some(r => r.b) && FV.texte === 'Le titre\nun gras fin' && FV.news[0].texte === FV.texte);
+
+  // #V3 : ARCHIVE — un doc stocké en v1, puis une sauvegarde v2 avec ?archive=1 → le v1 est copié sous .../v1
+  const IDA = 'beadbeadbeadbeadbeadbeadbeadbead';
+  await call('PUT', { id: IDA, rm: { id: 'm1', code: 'OK' }, body: { feuille: { news: [{ texte: 'ancien texte v1', elements: [] }] } } });
+  const arch = await call('PUT', { id: IDA, rm: { id: 'm1', code: 'OK' }, q: { archive: '1' }, body: envV2 });
+  const v1Archive = mem.get('feuille/' + IDA + '/v1');
+  ok('⛔ #V3 archive : la sauvegarde v2 avec ?archive=1 copie l\'ancien v1 sous .../v1 (1 get + 2 set, une fois) [' + JSON.stringify(arch.j._ops) + ']',
+    arch.status === 200 && arch.j._ops.get === 1 && arch.j._ops.set === 2 && !!v1Archive && JSON.parse(v1Archive).version === 1 && /ancien texte v1/.test(v1Archive));
+  const ldA = await call('GET', { id: IDA, rm: { id: 'm1', code: 'OK' } });
+  ok('⛔ #V3 après archive : la clé principale est bien le v2', ldA.j.feuille && ldA.j.feuille.version === 2);
+
   console.log('\n' + (fails ? '\x1b[31m' + fails + ' FAIL' : '\x1b[32mTOUT VERT') + '\x1b[0m');
   process.exit(fails ? 1 : 0);
 })();

@@ -128,6 +128,7 @@
 .ff-trait{position:absolute;width:3px;border-radius:2px}
 .ff-tag{position:absolute;font-size:9px;font-weight:700;letter-spacing:.03em;color:#fff;padding:0 5px;border-radius:3px;transform:translateY(-72%);white-space:nowrap;line-height:1.6}
 .ff-rtrait{position:absolute;height:2px;border-radius:2px;opacity:.85}  /* B4 : soulignement du passage d'un élément sur la surface riche */
+.ff-rsugg{position:absolute;height:2px;border-radius:2px;opacity:.9}  /* vue chef v2 : barré (au milieu) / commenté (ambre, dessous) */
 .ff-marks .ff-hot{box-shadow:0 0 0 2px rgba(0,0,0,.08)}  /* survol croisé : marque mise en évidence */
 .ff-bascule{font:inherit;font-size:11px;padding:3px 10px;border:1px solid #CDD1DB;border-radius:6px;background:#fff;color:#5A6072;cursor:pointer}
 /* lot 8d : menu de déclaration AU POINT DE SÉLECTION (plus de palette en pied). Position fixe calculée sur la sélection. */
@@ -2116,7 +2117,7 @@ function chefsNoms(){
 // ⛔ DRAPEAU : la page du chef (sequencier.html) arrive au lot 3b, construite EN DERNIER sur le format final. Tant
 //    qu'elle n'existe pas, un bouton visible = lien mort. On pose donc toute la mécanique ici, prouvée par banc, mais
 //    les boutons CACHÉS. Le lot 3b passera SEQ_PARTAGE à true (et rien d'autre côté lien).
-const SEQ_PARTAGE = false;
+const SEQ_PARTAGE = true;   // BASCULE : la page sequencier.html existe → les boutons « copier le lien chef » deviennent visibles
 
 // Signe un lien séquencier POUR UN CHEF (prénom dans le jeton) via review-sign — la clé HMAC ne touche jamais le
 // navigateur. TTL 7 jours passé À L'APPEL. Page cible = sequencier.html (lot 3b). Renvoie '' si la signature échoue
@@ -2308,18 +2309,23 @@ function feOffsetVersPosition(editorEl, offset){
 //    Les lots suivants ajoutent la barre d'outils (B3), les marques + la colonne droite re-câblées (B4) et le menu
 //    réduit (B5), puis on bascule le drapeau. B2 N'ENREGISTRE PAS encore (save v2 + archive v1 = étape dédiée, car
 //    feuille.js doit accepter v2) : les éditions de la surface riche vivent en mémoire.
-const FEUILLE_RICHE = false;
-function _feRicheActif(){ try { return FEUILLE_RICHE || !!window.__FEUILLE_RICHE__; } catch(e){ return FEUILLE_RICHE; } }
+// BASCULE : l'éditeur riche est désormais actif pour les journalistes. window.__FEUILLE_RICHE__ peut FORCER l'état
+// (true/false) — les bancs de l'ancienne surface textarea le mettent à false pour continuer de la tester (chemin
+// hérité, encore présent : chef sur un doc v1, et repli). Un doc v2 (avec blocs) rend riche quoi qu'il arrive.
+const FEUILLE_RICHE = true;
+function _feRicheActif(){ try { if('__FEUILLE_RICHE__' in window) return !!window.__FEUILLE_RICHE__; } catch(e){} return FEUILLE_RICHE; }
 const _feuilleBlocs = {};   // par sujetId : les blocs v2 (structure + contenu) — source de vérité de la surface riche
 // Initialise les blocs v2 depuis le modèle v1 courant (migration À LA LECTURE, en mémoire). M.texte devient la
 // PROJECTION propre (sans marqueurs) et M.elements est remappé → la colonne droite et les compteurs continuent de
 // lire M.elements sans rien savoir du contenteditable.
+const _feuilleArchiver = {};   // par sujetId : true = doc migré depuis v1 → archiver le v1 à la 1re sauvegarde
 function _feRicheInit(id){
   const M = _feuilleModele[id]; if(!M) return;
   const v2 = window._FF.migrerV1V2({ version:1, news:[{ texte: M.texte||'', elements: M.elements||[] }] });
   _feuilleBlocs[id] = v2.blocks;
   M.texte = v2.news[0].texte;           // projection propre (plus aucun marqueur)
   M.elements = v2.news[0].elements;     // ancrage remappé sur la projection
+  _feuilleArchiver[id] = true;          // on vient d'un v1 → la 1re sauvegarde archivera le v1 (une seule fois)
 }
 // Frappe dans la surface riche : on NE RE-REND PAS le contenteditable (le navigateur gère le caret) ; on sérialise,
 // on recale l'ancrage sur la nouvelle projection (feReancrer en mots), et on rafraîchit colonne droite + compteurs.
@@ -2329,14 +2335,14 @@ function feRicheInput(id){
   const proj = feProjection(v2), anc = M.texte;
   feReancrer({ texte: proj, elements: M.elements }, anc); M.texte = proj;
   _feRenderEls(id); _feInfobar(id); _feRicheMarks(id);
-  // ⚠️ B2 : pas de feuilleBrouillon ici — la surface riche n'enregistre pas encore (persistance = étape dédiée).
+  feuilleBrouillon(id);   // persistance v2 : brouillon local + autosave débouncé (enveloppe v2 via _feEnveloppe)
 }
 
 // ─── ROUTE B / lot B3 — LA BARRE D'OUTILS (sur la surface riche). AUCUNE action ne change le TEXTE (ni donc la
 //     projection) : elles changent le style ou la structure → les éléments ne bougent pas. On re-sérialise les blocs
 //     + on rafraîchit colonne droite/compteurs après chaque action. Pas de barré/couleur/surligneur (collisions). ───
 function _feRicheEd(id){ return document.getElementById('feuille-rich-'+id); }
-function _feRichePost(id){ const ed=_feRicheEd(id); if(!ed) return; _feuilleBlocs[id]=feDomVersV2(ed).blocks; _feRenderEls(id); _feInfobar(id); _feRicheMarks(id); }
+function _feRichePost(id){ const ed=_feRicheEd(id); if(!ed) return; _feuilleBlocs[id]=feDomVersV2(ed).blocks; _feRenderEls(id); _feInfobar(id); _feRicheMarks(id); feuilleBrouillon(id); }
 function _feRicheCaret(ed){ const s=getSelection(); if(!s||!s.rangeCount) return 0; const r=s.getRangeAt(0); return feRangeVersOffset(ed, r.startContainer, r.startOffset); }
 function _feRichePlacer(ed, off){ try{ const p=feOffsetVersPosition(ed, off), r=document.createRange(); r.setStart(p.node, p.offset); r.collapse(true); const s=getSelection(); s.removeAllRanges(); s.addRange(r); }catch(e){} ed.focus(); }
 function _feRicheIdxBloc(ed){ const s=getSelection(); if(!s||!s.rangeCount) return -1; const n=s.getRangeAt(0).startContainer, blocs=feDomBlocs(ed); for(let i=0;i<blocs.length;i++) if(blocs[i]===n||blocs[i].contains(n)) return i; return -1; }
@@ -2372,18 +2378,22 @@ function _feMotCharRange(texte, d, f){ const re=/\S+/g; let m, i=0, c0=null, c1=
 function _feRicheMarks(id){
   const ed=_feRicheEd(id); if(!ed) return; const page=ed.closest('.ff-page'); const layer=document.getElementById('feuille-marks-'+id), M=_feuilleModele[id];
   if(!page||!layer||!M) return;
-  if(!_feEtiquettes[id]){ layer.innerHTML=''; return; }   // « Texte propre » → aucune marque (comme lot 9)
-  const texte=M.texte||'', prect=page.getBoundingClientRect(); let html='';
-  (M.elements||[]).forEach(e=>{
-    if(e.debut==null||e.fin==null) return;
-    const cr=_feMotCharRange(texte, e.debut, e.fin); if(!cr) return;
-    let p0, p1; try{ p0=feOffsetVersPosition(ed, cr.c0); p1=feOffsetVersPosition(ed, cr.c1); }catch(err){ return; }
-    const r=document.createRange(); try{ r.setStart(p0.node, p0.offset); r.setEnd(p1.node, p1.offset); }catch(err){ return; }
-    const col=_feCol[e.type]||'#888', rects=r.getClientRects(); if(!rects.length) return;
-    for(const rc of rects){ html+=`<div class="ff-rtrait" data-h="${escapeHtml(e.cle)}" style="left:${rc.left-prect.left}px;top:${rc.bottom-prect.top-2}px;width:${Math.max(2,rc.width)}px;background:${col}"></div>`; }
-    const f0=rects[0]; const lib=FE_REGIMES.has(e.type)?'régime':e.type;
-    html+=`<div class="ff-tag" data-h="${escapeHtml(e.cle)}" style="left:${f0.left-prect.left}px;top:${f0.top-prect.top}px;background:${col}">${escapeHtml(lib)}</div>`;
-  });
+  const verrou=_feVerrou(id), texte=M.texte||'', prect=page.getBoundingClientRect(); let html='';
+  const rects=(c0,c1)=>{ let p0,p1; try{ p0=feOffsetVersPosition(ed,c0); p1=feOffsetVersPosition(ed,c1); }catch(e){ return null; } const r=document.createRange(); try{ r.setStart(p0.node,p0.offset); r.setEnd(p1.node,p1.offset);}catch(e){ return null; } const l=r.getClientRects(); return l.length?l:null; };
+  // ÉLÉMENTS : chef → toujours visibles ; journaliste → selon la bascule « Avec étiquettes ».
+  if(verrou || _feEtiquettes[id]){
+    (M.elements||[]).forEach(e=>{ if(e.debut==null||e.fin==null) return; const cr=_feMotCharRange(texte, e.debut, e.fin); if(!cr) return; const rr=rects(cr.c0, cr.c1); if(!rr) return; const col=_feCol[e.type]||'#888';
+      for(const rc of rr) html+=`<div class="ff-rtrait" data-h="${escapeHtml(e.cle)}" style="left:${rc.left-prect.left}px;top:${rc.bottom-prect.top-2}px;width:${Math.max(2,rc.width)}px;background:${col}"></div>`;
+      const f0=rr[0]; html+=`<div class="ff-tag" data-h="${escapeHtml(e.cle)}" style="left:${f0.left-prect.left}px;top:${f0.top-prect.top}px;background:${col}">${escapeHtml(FE_REGIMES.has(e.type)?'régime':e.type)}</div>`;
+    });
+  }
+  // SUGGESTIONS du chef (barré / commenté), re-localisées par leur texte visé (feLocaliser, robuste au décalage).
+  if(verrou){
+    (M.journal||[]).filter(e=>FE_SUGG.has(e.type)&&e.vise).forEach(s=>{
+      const loc=feLocaliser(s, texte); if(!loc) return; const rr=rects(loc.a, loc.b); if(!rr) return; const barre=s.type==='barrer', col=barre?'#E63946':'#E0922B';
+      for(const rc of rr){ const top=barre?(rc.top+rc.height/2-prect.top):(rc.bottom-prect.top-2); html+=`<div class="ff-rsugg" data-h="${escapeHtml(s.id)}" style="left:${rc.left-prect.left}px;top:${top}px;width:${Math.max(2,rc.width)}px;background:${col}"></div>`; }
+    });
+  }
   layer.innerHTML=html;
 }
 
@@ -2397,7 +2407,7 @@ function feRichePoser(id, type){
   const mots=_feMotsDeChar(M.texte||'', Math.min(a,b), Math.max(a,b)); if(!mots){ _feuilleStat(id,'sélectionne un passage dans le texte'); return; }
   M.elements.push({ cle:feCleNeuve('e'), type, debut:mots.debut, fin:mots.fin, lien:'', legende:'' });
   M.elements.sort((x,y)=>(x.debut??0)-(y.debut??0));
-  _feRenderEls(id); _feInfobar(id); _feRicheMarks(id); _feMenuCacher();
+  _feRenderEls(id); _feInfobar(id); _feRicheMarks(id); feuilleBrouillon(id); _feMenuCacher();
 }
 function feRicheSelMenu(id){
   const ed=_feRicheEd(id); if(!ed || _feVerrou(id)){ _feMenuCacher(); return; }
@@ -7841,7 +7851,9 @@ function _feModeleDepuis(f){ const n0=(f&&f.news&&f.news[0])||{};
     elements:(Array.isArray(n0.elements)?n0.elements:[]).map(e=>({ cle:e.cle||feCleNeuve('e'), type:FEUILLE_PALETTE.includes(e.type)?e.type:(FE_MIGRE[e.type]||"Étiquette d'accroche"),   // lot 8b : types retirés → migration (Chiffre/Citation→curation, Fiche→accroche)
       debut:Number.isInteger(e.debut)?e.debut:null, fin:Number.isInteger(e.fin)?e.fin:null, lien:String(e.lien||''), legende:String(e.legende||'') })) }; }
 // enveloppe sauvegardée = doc (texte, elements, musique, DÉCISIONS du journaliste). Le journal vit à part (ajout seul serveur).
-function _feEnveloppe(id){ const M=_feuilleModele[id]||_feModeleVide(); return { musique:M.musique, decisions:M.decisions||{}, news:[{ texte:M.texte, elements:M.elements }] }; }
+function _feEnveloppe(id){ const M=_feuilleModele[id]||_feModeleVide();
+  if(_feuilleBlocs[id]) return { version:2, blocks:_feuilleBlocs[id], musique:M.musique, decisions:M.decisions||{}, news:[{ texte:M.texte, elements:M.elements }] };   // route B : enveloppe v2
+  return { musique:M.musique, decisions:M.decisions||{}, news:[{ texte:M.texte, elements:M.elements }] }; }
 function _feJSON(id){ return JSON.stringify(_feEnveloppe(id)); }
 
 async function feuilleCharger(id){
@@ -7862,6 +7874,8 @@ async function feuilleCharger(id){
     const d=await r.json().catch(()=>({}));
     if(r.ok && d.ok){
       _feuilleModele[id]=_feModeleDepuis(d.feuille||null);
+      // route B : un doc déjà en v2 apporte ses blocs → la surface riche les rend tels quels (pas de re-migration).
+      if(d.feuille && d.feuille.version===2 && Array.isArray(d.feuille.blocks)) _feuilleBlocs[id]=d.feuille.blocks; else delete _feuilleBlocs[id];
       const jsServeur=_feJSON(id);
       if(draft!=null && draft!==jsServeur){ try{ _feuilleModele[id]=_feModeleDepuis(JSON.parse(draft)); }catch(e2){} }
       await poserSucces(jsServeur, (draft!=null && draft!==jsServeur)?'brouillon local non sauvegardé':'à jour');
@@ -7910,8 +7924,11 @@ async function feuilleSuggerer(id, type){
   let payload;
   if(type==='valide'){ payload={ type:'valide' }; }
   else {
-    const t=M.texte||'', ta=_feuilleTA(id);   // lot 8a : a/b = sélection de CARACTÈRES dans la textarea (readonly en relecture)
-    const sa=ta?ta.selectionStart:null, sb=ta?ta.selectionEnd:null, aSel=(sa!=null&&sb!=null&&sa!==sb);
+    const t=M.texte||'', ta=_feuilleTA(id), ed=_feRicheEd(id);   // a/b = sélection de CARACTÈRES ; textarea OU contenteditable (vue chef v2)
+    let sa=null, sb=null;
+    if(ed){ const s=getSelection(); if(s&&s.rangeCount){ const rg=s.getRangeAt(0); if(ed.contains(rg.startContainer) && !rg.collapsed){ sa=feRangeVersOffset(ed, rg.startContainer, rg.startOffset); sb=feRangeVersOffset(ed, rg.endContainer, rg.endOffset); } } }
+    else if(ta){ sa=ta.selectionStart; sb=ta.selectionEnd; }
+    const aSel=(sa!=null&&sb!=null&&sa!==sb);
     if(type!=='ajouter' && !aSel){ _feuilleStat(id,'sélectionne d’abord le passage visé dans le texte'); return; }
     if(aSel){ const lo=Math.min(sa,sb), hi=Math.max(sa,sb); payload={ type, zone:'news', a:lo, b:hi, vise:t.slice(lo,hi), avant:t.slice(Math.max(0,lo-40),lo), apres:t.slice(hi,hi+40) }; }
     else { payload={ type:'ajouter', zone:'news', a:0, b:0, vise:'', avant:'', apres:'' }; }  // « ajouter » sans sélection : remplit un bloc vide
@@ -8045,7 +8062,7 @@ function fermerFenetreFeuille(){ const win=document.getElementById('feuille-fene
   if(win._resize) window.removeEventListener('resize', win._resize);
   if(win._scroll) window.removeEventListener('scroll', win._scroll, true);
   _feMenuCacher(); const _m=document.getElementById('feuille-menu'); if(_m) _m.remove();   // lot 8d : retire le menu
-  for(const k in _feuilleBlocs) delete _feuilleBlocs[k];   // route B : blocs re-migrés frais à la réouverture
+  for(const k in _feuilleBlocs) delete _feuilleBlocs[k]; for(const k in _feuilleArchiver) delete _feuilleArchiver[k];   // route B : blocs re-migrés frais à la réouverture
   win.remove(); }
 // bouton « Relecture des chefs » : en relecture → clore ; sinon → dialogue « Envoyer aux chefs »
 function feuilleBoutonRelecture(id){ if(_feVerrou(id)) feuilleRelecture(id,false); else feuilleOuvrirEnvoi(id); }
@@ -8098,10 +8115,12 @@ function renderFeuilleSurface(id){
   const musique=verrou?'':`<div class="ff-musique"><div class="ml">🎵 Musique (lien, global sur tout le film — optionnel)</div><input type="url" id="feuille-mus-${id}" value="${escapeHtml(M.musique)}" placeholder="https://…" oninput="feuilleBrouillon('${id}')" onblur="feuilleMusique('${id}',this.value)"></div>`;
   // route B / B2 : la surface du journaliste devient un contenteditable (derrière le drapeau). Le chef (verrou) et
   // l'éditeur actuel gardent le textarea + calque. La structure riche vit dans _feuilleBlocs (migrée à la lecture).
-  const riche = _feRicheActif() && !verrou;
-  if(riche && !_feuilleBlocs[id]) _feRicheInit(id);
+  // route B : surface riche pour le JOURNALISTE (drapeau) ET pour le CHEF quand le doc est en v2 (il a ses blocs) —
+  // le chef la voit en LECTURE SEULE (contenteditable=false), avec sa structure, et sélectionne pour suggérer.
+  if(_feRicheActif() && !verrou && !_feuilleBlocs[id]) _feRicheInit(id);
+  const riche = !!_feuilleBlocs[id] || (_feRicheActif() && !verrou);
   const pageHtml = riche
-    ? `<div class="ff-page"><div id="feuille-rich-${id}" class="ff-rich" contenteditable="true" spellcheck="false" onmouseup="feRicheSelMenu('${id}')" onkeyup="feRicheSelMenu('${id}')">${feEditeurHtml({blocks:_feuilleBlocs[id]})}</div><div id="feuille-marks-${id}" class="ff-marks"></div></div>`
+    ? `<div class="ff-page"><div id="feuille-rich-${id}" class="ff-rich" contenteditable="${verrou?'false':'true'}" spellcheck="false" ${verrou?'':`onmouseup="feRicheSelMenu('${id}')" onkeyup="feRicheSelMenu('${id}')"`}>${feEditeurHtml({blocks:_feuilleBlocs[id]})}</div><div id="feuille-marks-${id}" class="ff-marks"></div></div>`
     : `<div class="ff-page">
         <div id="feuille-bg-${id}" class="ff-bg"></div>
         <textarea id="feuille-ta-${id}" class="ff-ed" ${verrou?'readonly':''} placeholder="Écrire le séquencier ici…" oninput="feuilleEditInput(this,'${id}')" onmouseup="feuilleSelMenu('${id}')" onkeyup="feuilleSelMenu('${id}')">${escapeHtml(M.texte)}</textarea>
@@ -8109,7 +8128,7 @@ function renderFeuilleSurface(id){
       </div>`;
   // B3 : barre d'outils FIXE (sticky) sur la surface riche. Normal▾ | A−%A+ | G I S | align | listes | retrait | effacer.
   const b=(a,t,l)=>`<button type="button" class="ff-bt" onmousedown="event.preventDefault()" onclick="${a}" title="${t}">${l}</button>`;
-  const barre = riche ? `<div class="ff-barre">
+  const barre = (riche && !verrou) ? `<div class="ff-barre">
       <select class="ff-bsel" title="Style de ligne" onchange="feRicheLigne('${id}',this.value);this.selectedIndex=0"><option value="p">Normal ▾</option><option value="p">Normal</option><option value="titre">Titre de section</option><option value="question">Question</option></select>
       <span class="ff-bsep"></span>${b(`feuilleTaille('${id}',-1)`,'Réduire','A−')}<span class="ff-tpct">${_feTailleGet()}%</span>${b(`feuilleTaille('${id}',1)`,'Agrandir','A+')}
       <span class="ff-bsep"></span>${b(`feRicheInline('${id}','bold')`,'Gras','<b>G</b>')}${b(`feRicheInline('${id}','italic')`,'Italique','<i>I</i>')}${b(`feRicheInline('${id}','underline')`,'Souligné','<u>S</u>')}
@@ -8135,8 +8154,9 @@ function renderFeuilleSurface(id){
   const _win=document.getElementById('feuille-fenetre'); if(_win && !_win.dataset.ftab) _win.dataset.ftab='texte';
   _feMajTabs(id);
   if(riche){
-    const ed=document.getElementById('feuille-rich-'+id); if(ed) ed.addEventListener('input', ()=>feRicheInput(id));
-    _feRenderEls(id); _feInfobar(id); _feRicheMarks(id);   // B2/B4 : colonne droite + compteurs + marques ; pas de calque ni de textarea
+    const ed=document.getElementById('feuille-rich-'+id); if(ed && !verrou) ed.addEventListener('input', ()=>feRicheInput(id));
+    _feRenderEls(id); _feInfobar(id); _feRicheMarks(id);   // colonne droite + compteurs + marques (éléments + suggestions chef)
+    if(verrou){ _feRenderSugg(id); _feRenderJournal(id); }   // vue chef v2 : colonne des suggestions + journal
   } else {
     const _ta=_feuilleTA(id); if(_ta) _feAutosize(_ta);
     _feRenderMots(id); _feRenderEls(id); _feRenderMarks(id); if(verrou){ _feRenderSugg(id); _feRenderJournal(id); }
@@ -8285,11 +8305,12 @@ async function feuilleSauver(id){
   const ta=!_feVerrou(id)?_feuilleTA(id):null; if(ta && ta.value!==M.texte){ const anc=M.texte; M.texte=ta.value; feReancrer(M, anc); }  // ⛔ lot 8a : hors relecture seulement (jamais une saisie périmée de chef)
   const js=_feJSON(id);
   if(st.dernier===js) return;                   // rien de neuf → AUCUNE écriture Blobs
+  const archiver=_feuilleArchiver[id]===true;   // route B : 1re sauvegarde d'un doc migré → archive le v1 (une fois)
   try{
-    const r=await fetch('/.netlify/functions/feuille?id='+encodeURIComponent(id),
+    const r=await fetch('/.netlify/functions/feuille?id='+encodeURIComponent(id)+(archiver?'&archive=1':''),
       {method:'PUT', headers:_hdrsMembre(), body:JSON.stringify({feuille:_feEnveloppe(id)})});
     const d=await r.json().catch(()=>({}));
-    if(r.ok && d.ok){ st.dernier=js; try{ localStorage.removeItem(_feuilleCle(id)); }catch(e){} _feuilleStat(id,'sauvegardé');
+    if(r.ok && d.ok){ st.dernier=js; delete _feuilleArchiver[id]; try{ localStorage.removeItem(_feuilleCle(id)); }catch(e){} _feuilleStat(id,'sauvegardé');
       // lot 6 pt 6c : écrire fait avancer le statut à « Séquencier en cours » — autoStatut ne PATCHe qu'UNE fois
       // (garde cur < …), jamais à chaque sauvegarde, et SANS notif chef (champ 'Feuille ecrite', pas 'Lien sequencier').
       if((M.texte||'').trim()){ try{ autoStatut(id,'Feuille ecrite', true); }catch(e){} }

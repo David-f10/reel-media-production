@@ -33,6 +33,8 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
     await page.goto('http://127.0.0.1:' + port + '/');
     await page.waitForFunction(() => typeof renderFeuilleSurface === 'function' && typeof _feuilleModele !== 'undefined', { timeout: 8000 });
     const r = await page.evaluate(() => {
+      window.__FEUILLE_RICHE__ = false; // force la surface textarea heritee (chef v1 + repli) ; la bascule rend riche par defaut
+
       const sf = document.createElement('div'); sf.id = 'feuille-surface-V'; document.body.appendChild(sf);
       const stt = document.createElement('div'); stt.id = 'feuille-stat-V'; document.body.appendChild(stt);
       _feuilleEtat['V'] = { charge: true };
@@ -61,6 +63,8 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
     // Accepter « barrer chat » doit changer le texte ('le chat noir dort' → 'le noir dort') ET réancrer
     // l'élément posé sur « noir » (mot 2 → mot 1). La prose reste readonly (édition libre toujours gelée).
     const w = await page.evaluate(() => {
+      window.__FEUILLE_RICHE__ = false; // force la surface textarea heritee (chef v1 + repli) ; la bascule rend riche par defaut
+
       const sf = document.createElement('div'); sf.id = 'feuille-surface-W'; document.body.appendChild(sf);
       const stt = document.createElement('div'); stt.id = 'feuille-stat-W'; document.body.appendChild(stt);
       _feuilleEtat['W'] = { charge: true };

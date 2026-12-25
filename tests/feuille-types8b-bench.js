@@ -30,6 +30,8 @@ const ID = 'babababababababababababababab8b0';
     await page.goto('http://127.0.0.1:' + port + '/');
     await page.waitForFunction(() => typeof renderFeuilleSurface === 'function' && typeof FEUILLE_PALETTE !== 'undefined', { timeout: 8000 });
     const r = await page.evaluate((ID) => {
+      window.__FEUILLE_RICHE__ = false; // force la surface textarea heritee ; la bascule rend riche par defaut
+      
       const out = {};
       // #1 : la palette
       out.palette = FEUILLE_PALETTE.slice();
