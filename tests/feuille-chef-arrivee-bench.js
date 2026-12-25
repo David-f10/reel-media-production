@@ -63,6 +63,22 @@ const TOK = Buffer.from(JSON.stringify({ i: ID })).toString('base64url') + '.sig
     ok('⛔ #2 choix « Thierry » → « ' + qui + ' », validation signée par le CHOIX [prenom=' + (val && val.body && val.body.prenom) + ']',
       /en tant que Thierry/.test(qui || '') && !!val && val.body.prenom === 'Thierry');
 
+    // #3 — DÉFAUT MOBILE : sélectionner un passage, le MÉMORISER (touchend), le RÉDUIRE (iOS), puis « Barrer » →
+    // la suggestion vise quand même « texte ». Sans mémoire, la sélection réduite → alerte, pas de POST.
+    const r3 = await page.evaluate(async () => {
+      window.__posts = [];
+      const page = document.getElementById('page'); const tn = page.querySelector('p').firstChild;  // « le texte »
+      const rg = document.createRange(); rg.setStart(tn, 3); rg.setEnd(tn, 8);                        // « texte »
+      const s = getSelection(); s.removeAllRanges(); s.addRange(rg);
+      page.dispatchEvent(new Event('touchend', { bubbles: true }));   // mémorise
+      const reduite = (getSelection().collapseToEnd(), getSelection().getRangeAt(0).collapsed);       // iOS réduit
+      await suggerer('barrer');
+      const j = window.__posts.find(p => p.url.indexOf('action=journal') >= 0);
+      return { reduite, vise: j && j.body && j.body.vise, prenom: j && j.body && j.body.prenom };
+    });
+    ok('⛔ #3 mobile : « Barrer » après réduction iOS vise « texte » (sélection mémorisée) [réduite=' + r3.reduite + ' vise=' + r3.vise + ']',
+      r3.reduite === true && r3.vise === 'texte' && r3.prenom === 'Thierry');
+
     console.log('\n' + (fails ? '\x1b[31m' + fails + ' FAIL' : '\x1b[32mTOUT VERT') + '\x1b[0m');
   } catch (e) { console.error('ERREUR BANC :', e && e.stack || e); fails++; }
   finally { await page.context().close(); srv.close(); await browser.close(); }

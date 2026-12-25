@@ -2411,13 +2411,42 @@ function _feRicheMarks(id){
 // ─── ROUTE B / lot B5 — MENU DE SÉLECTION (surface riche) réduit aux 5 TYPES + 2 RÉGIMES. Toute la mise en forme
 //     est dans la barre d'outils (B3), donc PLUS de titre/question/souligné ici. Poser = mapper la sélection DOM →
 //     offsets de projection → indices de mots (_feMotsDeChar), puis ajouter l'élément. ───
+// ── MÉMOIRE DE SÉLECTION (surface riche) ──────────────────────────────────────────────────────────────────────
+// iOS RÉDUIT la sélection dès qu'on touche un bouton (avant que le gestionnaire ne lise getSelection) → la sélection
+// est perdue au clic. On la MÉMORISE pendant qu'elle existe (mouseup/touchend/keyup) et les boutons l'utilisent.
+// On ne vide PAS sur une sélection réduite (c'est justement ce que fait iOS au tap) : on vide quand l'utilisateur
+// REPART dans le texte (mousedown/touchstart sur la zone) sans sélectionner → aucune suggestion sur un passage fantôme.
+const _feSelMem = {};   // { [id]: {a,b} }  offsets de projection
+function _feCaptureSelRiche(id){
+  const ed=_feRicheEd(id); if(!ed) return;
+  const s=getSelection(); if(!s||!s.rangeCount) return; const rg=s.getRangeAt(0);
+  if(rg.collapsed || !ed.contains(rg.startContainer)) return;   // réduite → on garde la mémoire précédente (ne pas effacer)
+  const a=feRangeVersOffset(ed, rg.startContainer, rg.startOffset), b=feRangeVersOffset(ed, rg.endContainer, rg.endOffset);
+  const lo=Math.min(a,b), hi=Math.max(a,b); if(lo!==hi) _feSelMem[id]={ a:lo, b:hi };
+}
+function _feClearSelMem(id){ delete _feSelMem[id]; }
+// Sélection effective : la sélection courante si elle est encore là (desktop), sinon la mémorisée (clic mobile).
+function _feSelRiche(id){
+  const ed=_feRicheEd(id);
+  if(ed){ const s=getSelection(); if(s&&s.rangeCount){ const rg=s.getRangeAt(0);
+    if(!rg.collapsed && ed.contains(rg.startContainer)){ const a=feRangeVersOffset(ed,rg.startContainer,rg.startOffset), b=feRangeVersOffset(ed,rg.endContainer,rg.endOffset); if(a!==b) return { a:Math.min(a,b), b:Math.max(a,b) }; } } }
+  return _feSelMem[id]||null;
+}
+// Pose les écouteurs de capture/vidage sur la surface riche (chef ET journaliste). preventDefault mousedown+touchstart
+// sur les boutons est posé là où ils sont créés (menu de types, barre d'annotation).
+function _feBrancherSelRiche(id){
+  const ed=_feRicheEd(id); if(!ed || ed.dataset.selmem) return; ed.dataset.selmem='1';
+  ['mouseup','touchend','keyup'].forEach(ev=>ed.addEventListener(ev, ()=>_feCaptureSelRiche(id)));
+  ['mousedown','touchstart'].forEach(ev=>ed.addEventListener(ev, ()=>_feClearSelMem(id)));   // repart dans le texte → oublie
+}
 function feRichePoser(id, type){
   const ed=_feRicheEd(id), M=_feuilleModele[id]; if(!ed||!M) return;
-  const s=getSelection(); if(!s||!s.rangeCount) return; const rg=s.getRangeAt(0); if(rg.collapsed) return;
-  const a=feRangeVersOffset(ed, rg.startContainer, rg.startOffset), b=feRangeVersOffset(ed, rg.endContainer, rg.endOffset);
+  const sel=_feSelRiche(id); if(!sel){ _feuilleStat(id,'sélectionne un passage dans le texte'); return; }
+  const a=sel.a, b=sel.b;
   const mots=_feMotsDeChar(M.texte||'', Math.min(a,b), Math.max(a,b)); if(!mots){ _feuilleStat(id,'sélectionne un passage dans le texte'); return; }
   M.elements.push({ cle:feCleNeuve('e'), type, debut:mots.debut, fin:mots.fin, lien:'', legende:'' });
   M.elements.sort((x,y)=>(x.debut??0)-(y.debut??0));
+  _feClearSelMem(id);   // posé → la mémoire ne doit pas resservir
   _feRenderEls(id); _feInfobar(id); _feRicheMarks(id); feuilleBrouillon(id); _feMenuCacher();
 }
 function feRicheSelMenu(id){
@@ -2425,7 +2454,9 @@ function feRicheSelMenu(id){
   const s=getSelection(); if(!s||!s.rangeCount||s.getRangeAt(0).collapsed || !ed.contains(s.getRangeAt(0).startContainer)){ _feMenuCacher(); return; }
   let menu=document.getElementById('feuille-menu');
   if(!menu){ menu=document.createElement('div'); menu.id='feuille-menu'; menu.className='ff-menu'; document.body.appendChild(menu);
-    menu.addEventListener('mousedown', e=>{ if(e.target.closest('button')) e.preventDefault(); });   // garde la sélection
+    // garde la sélection : iOS la vole au touchstart, desktop au mousedown → les DEUX.
+    menu.addEventListener('mousedown', e=>{ if(e.target.closest('button')) e.preventDefault(); });
+    menu.addEventListener('touchstart', e=>{ if(e.target.closest('button')) e.preventDefault(); }, {passive:false});
     menu.addEventListener('click', e=>{ const btn=e.target.closest('button'); if(!btn) return; if(btn.dataset.type) feRichePoser(menu.dataset.fid, btn.dataset.type); _feMenuCacher(); });
   }
   menu.dataset.fid=id;
@@ -7937,7 +7968,7 @@ async function feuilleSuggerer(id, type){
   else {
     const t=M.texte||'', ta=_feuilleTA(id), ed=_feRicheEd(id);   // a/b = sélection de CARACTÈRES ; textarea OU contenteditable (vue chef v2)
     let sa=null, sb=null;
-    if(ed){ const s=getSelection(); if(s&&s.rangeCount){ const rg=s.getRangeAt(0); if(ed.contains(rg.startContainer) && !rg.collapsed){ sa=feRangeVersOffset(ed, rg.startContainer, rg.startOffset); sb=feRangeVersOffset(ed, rg.endContainer, rg.endOffset); } } }
+    if(ed){ const sel=_feSelRiche(id); if(sel){ sa=sel.a; sb=sel.b; } }   // sélection courante OU mémorisée (iOS la réduit au tap)
     else if(ta){ sa=ta.selectionStart; sb=ta.selectionEnd; }
     const aSel=(sa!=null&&sb!=null&&sa!==sb);
     if(type!=='ajouter' && !aSel){ _feuilleStat(id,'sélectionne d’abord le passage visé dans le texte'); return; }
@@ -7950,6 +7981,7 @@ async function feuilleSuggerer(id, type){
       {method:'POST', headers:_hdrsMembre(), body:JSON.stringify(payload)});
     const d=await r.json().catch(()=>({}));
     if(r.ok && d.ok){
+      _feClearSelMem(id);   // suggestion posée → la sélection mémorisée ne doit pas resservir
       await feuilleChargerJournal(id); renderFeuilleSurface(id);
       const s=sujets.find(x=>x.id===id);
       if(type==='valide'){
@@ -8164,6 +8196,9 @@ function renderFeuilleSurface(id){
   _feMajTabs(id);
   if(riche){
     const ed=document.getElementById('feuille-rich-'+id); if(ed && !verrou) ed.addEventListener('input', ()=>feRicheInput(id));
+    _feBrancherSelRiche(id);   // mémorise la sélection (iOS la réduit au tap d'un bouton) — chef ET journaliste
+    // boutons d'annotation du chef : ne doivent pas voler la sélection (mousedown ET touchstart).
+    if(verrou){ wrap.querySelectorAll('.ff-annot button').forEach(b=>{ ['mousedown','touchstart'].forEach(ev=>b.addEventListener(ev, e=>e.preventDefault(), {passive:false})); }); }
     _feRenderEls(id); _feInfobar(id); _feRicheMarks(id);   // colonne droite + compteurs + marques (éléments + suggestions chef)
     if(verrou){ _feRenderSugg(id); _feRenderJournal(id); }   // vue chef v2 : colonne des suggestions + journal
   } else {
