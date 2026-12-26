@@ -79,15 +79,29 @@ function render(){
   if(sug.length) html+=sug.map(function(e){ return '<div class="s">'+esc(e.prenom||'?')+' — '+(e.type==='barrer'?'✂ barrer « '+esc(e.vise||'')+' »':e.type==='commenter'?'💬 « '+esc(e.vise||'')+' » : '+esc(e.texte||''):'➕ '+esc(e.texte||''))+'</div>'; }).join('');
   if(val.length) html+='<div class="s" style="color:#1D9E75">✓ validé par '+val.map(function(e){return esc(e.prenom||'?');}).join(', ')+'</div>';
   l.innerHTML=html;
-  document.getElementById('bar').style.display='flex';
+  var bar=document.getElementById('bar'); bar.style.display='flex';
+  // mémorise la sélection pendant qu'elle existe ; oublie quand on repart dans le texte sans sélectionner.
+  var page=document.getElementById('page');
+  if(page){ ['mouseup','touchend','keyup'].forEach(function(ev){ page.addEventListener(ev, capturerSel); });
+    ['mousedown','touchstart'].forEach(function(ev){ page.addEventListener(ev, oublierSel); }); }
+  // les boutons ne doivent pas voler la sélection : preventDefault mousedown ET touchstart (une seule fois).
+  if(!bar.dataset.pd){ bar.dataset.pd='1'; Array.prototype.forEach.call(bar.querySelectorAll('button'), function(b){
+    ['mousedown','touchstart'].forEach(function(ev){ b.addEventListener(ev, function(e){ e.preventDefault(); }, {passive:false}); }); }); }
 }
 
 function selOffsets(){ var s=window.getSelection(); if(!s||!s.rangeCount) return null; var rg=s.getRangeAt(0); if(rg.collapsed) return null;
-  var page=document.getElementById('page'); if(!page.contains(rg.startContainer)) return null;
+  var page=document.getElementById('page'); if(!page||!page.contains(rg.startContainer)) return null;
   function off(node,o){ var r=document.createRange(); r.setStart(page,0); try{ r.setEnd(node,o);}catch(e){return page.textContent.length;} return r.toString().length; }
   var a=off(rg.startContainer,rg.startOffset), b=off(rg.endContainer,rg.endOffset); var lo=Math.min(a,b),hi=Math.max(a,b);
-  var t=(M&&M.news&&M.news[0]&&M.news[0].texte)||document.getElementById('page').textContent;
+  var t=(M&&M.news&&M.news[0]&&M.news[0].texte)||page.textContent;
   return { a:lo, b:hi, vise:rg.toString(), avant:t.slice(Math.max(0,lo-40),lo), apres:t.slice(hi,hi+40) }; }
+// iOS RÉDUIT la sélection dès qu'on touche un bouton (avant le gestionnaire) → getSelection() au clic est vide. On la
+// MÉMORISE pendant qu'elle existe (mouseup/touchend/keyup sur le texte) ; les boutons l'utilisent. On vide seulement
+// quand on REPART dans le texte (mousedown/touchstart) sans sélectionner → pas de suggestion sur un passage fantôme.
+var SELMEM=null;
+function capturerSel(){ var o=selOffsets(); if(o) SELMEM=o; }   // réduite → selOffsets()=null → on garde la mémoire
+function oublierSel(){ SELMEM=null; }
+function selEffective(){ return selOffsets()||SELMEM; }
 
 // « Qui es-tu ? » — le lien est GÉNÉRIQUE : l'identité se déclare ici, et sert à signer suggestions et validations
 // (plus le jeton). Choix gardé pour la session (sessionStorage). Boutons = les chefs signés dans le jeton.
@@ -107,11 +121,11 @@ function choisirIdentite(apres){
 }
 async function suggerer(type){
   if(!PRENOM){ choisirIdentite(null); return; }
-  var o=selOffsets(); if(!o){ alert('Sélectionne d’abord un passage dans le texte.'); return; }
+  var o=selEffective(); if(!o){ alert('Sélectionne d’abord un passage dans le texte.'); return; }
   var payload={ type:type, prenom:PRENOM, a:o.a, b:o.b, vise:o.vise, avant:o.avant, apres:o.apres };
   if(type==='commenter'){ var c=prompt('Commentaire :'); if(c==null||!c.trim()) return; payload.texte=c.trim(); }
   try{ var r=await fetch(FN+'?id='+encodeURIComponent(ID)+'&action=journal',{method:'POST',headers:hdr(),body:JSON.stringify(payload)});
-    var d=await r.json().catch(function(){return{};}); if(r.ok&&d.ok){ await charger(); } else alert('Échec : '+(d.error||r.status)); }
+    var d=await r.json().catch(function(){return{};}); if(r.ok&&d.ok){ SELMEM=null; await charger(); } else alert('Échec : '+(d.error||r.status)); }
   catch(e){ alert('Échec réseau'); }
 }
 async function valider(){ if(!PRENOM){ choisirIdentite(null); return; } if(!confirm('Valider ce séquencier ?')) return;
