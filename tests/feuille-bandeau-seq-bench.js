@@ -79,19 +79,27 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
       out.filtreTous = sujets.filter(matchFiltre).map(s => s.id).join(',');   // a,b (pas c)
 
       // ── #5 + #6 UI ──
+      // On CLIQUE les vrais boutons (el.click() exécute l'attribut onclick inline) au lieu de reproduire la logique
+      // en JS : ainsi toute mutation de l'onclick du bouton est attrapée (défaut relevé par le Pilote).
       renderSidebarCats = () => {}; appSetVue = () => {}; currentPage = 'x';   // neutralise le rendu lourd
       const seqV = () => document.getElementById('sb-sub-seq').classList.contains('is-visible');
       const parActif = () => document.getElementById('sb-f-seq').classList.contains('active');
       const subActive = () => { const b = document.querySelector('#sb-sub-seq .sb-sub.active'); return b ? b.dataset.v : null; };
+      const clicParent = () => document.getElementById('sb-f-seq').click();
+      const clicSub = (v) => document.querySelector('#sb-sub-seq .sb-sub[data-v="' + v + '"]').click();
 
       curFilter = { format: null, media: null, etat: null };
-      appFilter('seq', 'tous', document.getElementById('sb-f-seq'));           // clic parent
+      clicParent();                                                            // clic parent → axe posé sur 'tous'
       out.apresParent = { vu: seqV(), par: parActif(), sub: subActive(), etat: curFilter.etat && curFilter.etat.v };
-      appFilter('seq', 'relecture');                                           // clic sous-pastille (el omis)
+      clicSub('relecture');                                                    // clic sous-pastille → affine
       out.apresSub = { vu: seqV(), par: parActif(), sub: subActive(), etat: curFilter.etat && curFilter.etat.v };
-      // RECLIC parent : l'onclick passe la v courante ('relecture') → relâche
-      appFilter('seq', (curFilter && curFilter.etat && curFilter.etat.t === 'seq') ? curFilter.etat.v : 'tous', document.getElementById('sb-f-seq'));
-      out.apresReclic = { vu: seqV(), par: parActif(), etat: curFilter.etat };
+      // #6 RECLIC parent DEPUIS un sous-état ('relecture') → doit RELÂCHER l'axe ET refermer le sous-bandeau.
+      // C'est le cas que figer l'onclick sur 'tous' casse (il passerait à Séquencier/Tous au lieu de relâcher).
+      clicParent();
+      out.apresReclicSub = { vu: seqV(), par: parActif(), etat: curFilter.etat };
+      // #6b reclic parent depuis 'tous' (cas simple) → relâche aussi
+      clicParent(); clicParent();                                             // engage 'tous' puis reclic
+      out.apresReclicTous = { vu: seqV(), par: parActif(), etat: curFilter.etat };
       return out;
     });
 
@@ -106,8 +114,10 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
       r.filtreRel === 'b' && r.filtreTous === 'a,b');
     ok('⛔ #5 sous-bandeau visible + parent actif ; sous-pastille garde le parent actif [parent=' + JSON.stringify(r.apresParent) + ' sub=' + JSON.stringify(r.apresSub) + ']',
       r.apresParent.vu && r.apresParent.par && r.apresParent.sub === 'tous' && r.apresSub.vu && r.apresSub.par && r.apresSub.sub === 'relecture');
-    ok('⛔ #6 RECLIC parent → axe relâché ET sous-bandeau refermé [vu=' + r.apresReclic.vu + ' par=' + r.apresReclic.par + ' etat=' + r.apresReclic.etat + ']',
-      r.apresReclic.vu === false && r.apresReclic.par === false && r.apresReclic.etat === null);
+    ok('⛔ #6 RECLIC parent DEPUIS « relecture » → axe relâché ET sous-bandeau refermé (clic réel du bouton) [vu=' + r.apresReclicSub.vu + ' par=' + r.apresReclicSub.par + ' etat=' + r.apresReclicSub.etat + ']',
+      r.apresReclicSub.vu === false && r.apresReclicSub.par === false && r.apresReclicSub.etat === null);
+    ok('⛔ #6b RECLIC parent depuis « tous » → relâche aussi [vu=' + r.apresReclicTous.vu + ' par=' + r.apresReclicTous.par + ' etat=' + r.apresReclicTous.etat + ']',
+      r.apresReclicTous.vu === false && r.apresReclicTous.par === false && r.apresReclicTous.etat === null);
 
     console.log('\n' + (fails ? '\x1b[31m' + fails + ' FAIL' : '\x1b[32mTOUT VERT') + '\x1b[0m');
   } catch (e) { console.error('ERREUR BANC :', e && e.stack || e); fails++; }
