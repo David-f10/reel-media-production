@@ -7991,6 +7991,51 @@ function _feEnveloppe(id){ const M=_feuilleModele[id]||_feModeleVide();
   return { musique:M.musique, decisions:M.decisions||{}, news:[{ texte:M.texte, elements:M.elements }] }; }
 function _feJSON(id){ return JSON.stringify(_feEnveloppe(id)); }
 
+// ─── BROUILLON LOCAL (lot brouillon-v2) ─────────────────────────────────────────────────────────────────────────
+// Le brouillon est l'ENVELOPPE v2 COMPLÈTE (version/blocks/decisions) + un champ `base` = l'état serveur dont il
+// dérive. On ne restaure jamais un mélange, et on ne revient jamais en arrière sur une version serveur plus récente.
+function _feDraftValide(dObj){ return !!(dObj && dObj.version===2 && Array.isArray(dObj.blocks)); }   // v1/sans blocks → invalide
+function _feEnvSansBase(dObj){ const o=Object.assign({}, dObj); delete o.base; return o; }   // pour comparer au JSON serveur (même ordre de clés que _feEnveloppe)
+// Restaure un brouillon v2 en RECONSTRUISANT le texte depuis les blocs : la projection fait foi → blocs = projection
+// par construction (invariante, aucun chemin ne produit d'incohérence). Journal + état relecture préservés (serveur).
+function _feRestaurerDraft(id, dObj){
+  const cur=_feuilleModele[id]||_feModeleVide();
+  _feuilleBlocs[id]=Array.isArray(dObj.blocks)?dObj.blocks:[];
+  const M=_feModeleDepuis(dObj);
+  M.texte=feProjection({blocks:_feuilleBlocs[id]});   // ⛔ INVARIANTE : le texte vient des blocs, jamais du news.texte stocké
+  M.journal=cur.journal||[]; M.enRelecture=cur.enRelecture;   // le journal (suggestions chef) et l'état relecture restent ceux du serveur
+  _feuilleModele[id]=M;
+}
+// Bannière de conflit (A) : non bloquante, le SERVEUR est affiché, elle reste jusqu'à « restaurer » ou « jeter ».
+// Re-rendue à chaque renderFeuilleSurface (survit aux rendus) ; jamais effacée par un délai.
+function _feConflitHTML(id, verrou){
+  const st=_feuilleEtat[id]||{}; if(!st.conflit) return '';
+  let dt=''; try{ dt=(st.conflit.news[0].texte||'').slice(0,200); }catch(e){}
+  const msg=verrou
+    ? 'Tu es EN RELECTURE : ce brouillon contient tes réponses aux corrections des chefs, mais le serveur a changé depuis. « Restaurer quand même » peut REJOUER des décisions déjà prises.'
+    : 'Un brouillon local, plus ancien que la version serveur, existe. La version serveur (à jour) est affichée.';
+  const bord=verrou?'var(--alerte)':'var(--amber)';
+  return `<div id="feuille-conflit-${id}" style="border:2px solid ${bord};background:var(--bg3);border-radius:10px;padding:12px 14px;margin-bottom:12px">
+    <div style="font-weight:700;color:${bord};font-size:14px;margin-bottom:4px">⚠️ Brouillon local en conflit</div>
+    <div style="font-size:12px;color:var(--text);margin-bottom:8px">${escapeHtml(msg)}</div>
+    <details style="margin-bottom:8px"><summary style="font-size:12px;color:var(--text2);cursor:pointer">Voir le brouillon</summary><textarea readonly style="width:100%;min-height:70px;margin-top:6px;opacity:.75;font-size:12px">${escapeHtml(dt)}</textarea></details>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button class="ff-tbtn" onclick="_feConflitJeter('${id}')">Jeter le brouillon</button>
+      <button class="ff-tbtn rouge" onclick="_feConflitRestaurer('${id}')">Restaurer quand même</button>
+    </div></div>`;
+}
+function _feConflitRestaurer(id){
+  const st=_feuilleEtat[id]||{}, dObj=st.conflit; if(!dObj) return;
+  if(_feVerrou(id) && !confirm('Tu es en relecture. Restaurer ce brouillon peut rejouer des décisions déjà prises sur les corrections des chefs. Continuer ?')) return;
+  _feRestaurerDraft(id, dObj); st.conflit=null; _feuilleStat(id,'brouillon restauré');
+  renderFeuilleSurface(id); feuilleBrouillon(id);   // persiste l'état restauré (nouveau brouillon v2 avec base = serveur actuel)
+}
+function _feConflitJeter(id){
+  const st=_feuilleEtat[id]||{}; st.conflit=null;
+  try{ localStorage.removeItem(_feuilleCle(id)); }catch(e){}
+  _feuilleStat(id,'brouillon jeté'); renderFeuilleSurface(id);
+}
+
 async function feuilleCharger(id){
   const wrap=document.getElementById('feuille-surface-'+id); if(!wrap) return;
   const st=(_feuilleEtat[id]=_feuilleEtat[id]||{});
@@ -8011,9 +8056,15 @@ async function feuilleCharger(id){
       _feuilleModele[id]=_feModeleDepuis(d.feuille||null);
       // route B : un doc déjà en v2 apporte ses blocs → la surface riche les rend tels quels (pas de re-migration).
       if(d.feuille && d.feuille.version===2 && Array.isArray(d.feuille.blocks)) _feuilleBlocs[id]=d.feuille.blocks; else delete _feuilleBlocs[id];
-      const jsServeur=_feJSON(id);
-      if(draft!=null && draft!==jsServeur){ try{ _feuilleModele[id]=_feModeleDepuis(JSON.parse(draft)); }catch(e2){} }
-      await poserSucces(jsServeur, (draft!=null && draft!==jsServeur)?'brouillon local non sauvegardé':'à jour');
+      const jsServeur=_feJSON(id); st.dernier=jsServeur; st.conflit=null;
+      // ─── BROUILLON : on ne restaure QUE s'il est VALIDE (v2) ET s'il dérive du serveur ACTUEL (base). ───
+      let dObj=null; if(draft!=null){ try{ dObj=JSON.parse(draft); }catch(e2){ dObj=null; } }
+      const valide=_feDraftValide(dObj);
+      if(draft!=null && !valide){ try{ localStorage.removeItem(_feuilleCle(id)); }catch(e3){} }   // v1/sans blocks → jeté, jamais restauré, jamais proposé
+      const differe=valide && JSON.stringify(_feEnvSansBase(dObj))!==jsServeur;
+      const conflit=valide && differe && (dObj.base||'')!==jsServeur;   // le serveur a bougé sous le brouillon
+      if(valide && differe && !conflit){ _feRestaurerDraft(id, dObj); await poserSucces(jsServeur,'brouillon local non sauvegardé'); }   // vraies modifs locales non sauvées, serveur inchangé
+      else { if(conflit) st.conflit=dObj; await poserSucces(jsServeur, conflit?'version serveur · brouillon local en conflit':'à jour'); }   // A : serveur gardé, bannière si conflit
     } else {
       poserEchec(r.status===403?'accès restreint — séquencier non visible':'lecture impossible — sauvegarde désactivée (rouvre la fiche)');
     }
@@ -8284,7 +8335,7 @@ function renderFeuilleSurface(id){
     + `<button type="button" data-ft="elements" onclick="feuilleTab('${id}','elements')">Éléments (${nEls})</button>`
     + (verrou?`<button type="button" data-ft="chefs" onclick="feuilleTab('${id}','chefs')">Chefs (${nChefs})</button>`:'')
     + `</div>`;
-  wrap.innerHTML = tabs + suggcol + center + right;
+  wrap.innerHTML = _feConflitHTML(id, verrou) + tabs + suggcol + center + right;   // bannière de conflit (A) re-rendue à chaque rendu → survit, jamais effacée par un délai
   const _win=document.getElementById('feuille-fenetre'); if(_win && !_win.dataset.ftab) _win.dataset.ftab='texte';
   _feMajTabs(id);
   if(riche){
@@ -8435,8 +8486,11 @@ function feuilleMusique(id, val){ const M=_feuilleModele[id]; if(!M||M.musique==
 function _feMarquerModifie(id){ feuilleBrouillon(id); }
 function feuilleBrouillon(id){
   const st=(_feuilleEtat[id]=_feuilleEtat[id]||{}), M=_feuilleModele[id]; if(!M) return;
-  const ta=!_feVerrou(id)?_feuilleTA(id):null, liveTexte = ta? ta.value : M.texte;  // ⛔ lot 8a : lire la saisie SEULEMENT hors relecture (en relecture M.texte fait foi : maj par les accepts)
-  const draftEnv = JSON.stringify({ musique:M.musique, news:[{ texte:liveTexte, elements:M.elements }] });
+  const ta=!_feVerrou(id)?_feuilleTA(id):null;
+  if(ta && ta.value!==M.texte){ const anc=M.texte; M.texte=ta.value; feReancrer(M, anc); }  // sync texte live (hors relecture), comme feuilleSauver — garde l'ancrage cohérent
+  // ⛔ brouillon = ENVELOPPE v2 COMPLÈTE (version/blocks/decisions via _feEnveloppe) + base = serveur dont il dérive.
+  // Plus jamais de brouillon structurellement v1 : il ne peut donc plus produire un mélange blocs(serveur)/texte(brouillon).
+  const draftEnv = JSON.stringify(Object.assign(_feEnveloppe(id), { base: st.dernier||'' }));
   clearTimeout(st.draftT); st.draftT=setTimeout(()=>{ try{ localStorage.setItem(_feuilleCle(id), draftEnv); }catch(e){} }, 1000);
   _feuilleStat(id,'modifié…');
   clearTimeout(st.flushT); st.flushT=setTimeout(()=>feuilleSauver(id), FEUILLE_FLUSH_MS);  // débounce, PAS une interrogation
@@ -8532,7 +8586,11 @@ function feVersionApres(E, t) {
   if (E.type === 'ajouter' && !E.vise) { const x = String(E.texte || '').trim(); return x && !String(t || '').trim() ? x : null; }
   const r = feLocaliser(E, t); if (!r) return null;
   if (E.type === 'barrer') return _feNet(t.slice(0, r.a) + ' ' + t.slice(r.b));
-  if (E.type === 'ajouter') { const x = String(E.texte || '').trim(); if (!x) return null; const dp = /^[,.;:!?…]/.test(x) ? '' : ' '; return _feNet(t.slice(0, r.b) + dp + x + (/^\s|^$/.test(t.slice(r.b)) ? '' : ' ') + t.slice(r.b)); }
+  if (E.type === 'ajouter') { const x = String(E.texte || '').trim(); if (!x) return null;
+    // ⛔ GARDE idempotence : si l'ajout est DÉJÀ présent juste après l'ancre, ne pas réinsérer. Sans ça, une décision
+    //    perdue (brouillon) faisait réaccepter la suggestion → le texte du chef s'insérait DEUX fois (mesuré).
+    if (new RegExp('^\\s*' + x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?!\\w)').test(t.slice(r.b))) return null;
+    const dp = /^[,.;:!?…]/.test(x) ? '' : ' '; return _feNet(t.slice(0, r.b) + dp + x + (/^\s|^$/.test(t.slice(r.b)) ? '' : ' ') + t.slice(r.b)); }
   return t;
 }
 // applique au modèle (news unique) et réancre les éléments en mots. → { etat, avant?, apres? }
