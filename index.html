@@ -379,7 +379,7 @@
     <div id="sb-filters">
       <button class="sb-filter active" onclick="appFilter(null,null,this)"><span class="sb-dot" style="background:var(--text3)"></span>Tous</button>
       <button class="sb-filter" onclick="appFilter('s','Brief / Idée',this)"><span class="sb-dot" style="background:#555"></span>Brief / Idée</button>
-      <button class="sb-filter" onclick="appFilter('s','Séquencier en cours',this)"><span class="sb-dot" style="background:var(--blue)"></span>Séquencier</button>
+      <button class="sb-filter" id="sb-f-seq" onclick="appFilter('seq',(curFilter&&curFilter.etat&&curFilter.etat.t==='seq')?curFilter.etat.v:'tous',this)"><span class="sb-dot" style="background:var(--blue)"></span>Séquencier <span class="sb-badge" id="cnt-seq" style="display:none">0</span></button>
       <button class="sb-filter" onclick="appFilter('s','En tournage',this)"><span class="sb-dot" style="background:var(--amber)"></span>En tournage</button>
       <button class="sb-filter" onclick="appFilter('s','Post-prod',this)"><span class="sb-dot" style="background:var(--amber)"></span>Post-prod</button>
       <button class="sb-filter" onclick="appFilter('s','Montage',this)"><span class="sb-dot" style="background:var(--green)"></span>Montage</button>
@@ -390,6 +390,14 @@
       <button class="sb-filter" onclick="appFilter('r','manquants',this)"><span class="sb-dot" style="background:#EF9F27"></span>Relevés manquants <span class="sb-badge" id="cnt-releve"></span></button>
       <button class="sb-filter" onclick="appFilter('d','diffusee',this)"><span class="sb-dot" style="background:var(--green)"></span>Diffusée (30 j)</button>
       <button id="sb-tout" style="display:none;background:none;border:0;color:var(--text3);font-size:12px;cursor:pointer;text-decoration:underline;padding:6px 10px;text-align:left" onclick="appFilterTout()">↺ Tout afficher</button>
+    </div>
+    <!-- Sous-bandeau Séquencier : visible seulement quand « Séquencier » est actif (majSeqUI). Les comptes
+         (majCompteursBarre, liés au rendu) sont masqués à 0. « En relecture » en rouge. -->
+    <div id="sb-sub-seq">
+      <span class="sb-fleche">↳</span>
+      <button class="sb-sub" data-v="tous" onclick="appFilter('seq','tous')">Tous <span class="sb-badge" id="cnt-seq-tous" style="display:none">0</span></button>
+      <button class="sb-sub" data-v="encours" onclick="appFilter('seq','encours')"><span class="sb-dot" style="background:var(--purple)"></span>En cours <span class="sb-badge" id="cnt-seq-encours" style="display:none">0</span></button>
+      <button class="sb-sub" data-v="relecture" onclick="appFilter('seq','relecture')"><span class="sb-dot" style="background:var(--red)"></span>En relecture <span class="sb-badge" id="cnt-seq-relecture" style="display:none">0</span></button>
     </div>
     <!-- Compteur résultats recherche -->
     <div id="search-count" style="display:none;padding:4px 24px;font-size:11px;color:var(--text3);font-family:var(--mono);background:var(--bg);border-bottom:1px solid var(--border);flex-shrink:0"></div>
@@ -1212,6 +1220,17 @@ function cardHTML(s){
 }
 
 function stColor(s){return{'Brief / Idée':'#555','Séquencier en cours':'#378ADD','Séquencier validé':'#7F77DD','En tournage':'#EF9F27','Post-prod':'#EF9F27','Montage':'#1D9E75','Retours':'#e63946','Validation chef':'#7F77DD','PAD':'#1D9E75'}[s]||'#555';}
+// État SÉQUENCIER d'un sujet — SOURCE UNIQUE, partagée par la pastille de la liste, les comptes du bandeau et le
+// prédicat de filtre. Chaîne de PRIORITÉ (validé > relecture > en cours), pas un axe de statut. Brand → null : sa
+// pastille suit validationClient/Brand/RM, il n'a pas d'état séquencier (donc exclu des comptes). 'valide' est rendu
+// pour la liste mais IGNORÉ par le bandeau (pas de drapeau collant côté filtre : « vivant » = en cours + relecture).
+function seqEtat(s){
+  if(!s || s.format==='Brand') return null;
+  if(s.seqValide) return 'valide';
+  if(s.seqRelecture) return 'relecture';
+  if(s.statut==='Séquencier en cours') return 'encours';
+  return null;
+}
 function fmtDate(d){if(!d)return'';return new Date(d).toLocaleDateString('fr-FR',{day:'numeric',month:'short'});}
 // Map code client → nom, reconstruite à chaque (re)chargement de `clients` (jamais un find() par carte).
 // Doublon de code (donnée Notion incohérente) : la Map garde le DERNIER, mais on TRACE en console.
@@ -1495,10 +1514,7 @@ function openDetail(id, forcePadOpen=false){
   // Pill séquencier selon le format
   const seqPill = s.format==='Brand'
     ? (s.validationClient?'p-green Validé client':(s.validationBrand?'p-blue Brand validé':(s.validationRM?'p-amber Édito validé':'p-gray En attente')))
-    : (s.seqValide ? 'p-green Validé'
-       : s.seqRelecture ? 'p-red En relecture'
-       : s.statut==='Séquencier en cours' ? 'p-purple En cours'
-       : 'p-gray En attente');   // lot 6 pt 6b : validé > relecture > en cours > attente (var(--*-dim) via p-*)
+    : ({valide:'p-green Validé', relecture:'p-red En relecture', encours:'p-purple En cours'}[seqEtat(s)] || 'p-gray En attente');   // lot 6 pt 6b : validé > relecture > en cours > attente — via seqEtat (source partagée bandeau)
 
   html+=step('Séquencier', seqPill,
     `<div class="field" style="margin-bottom:12px">
@@ -11313,6 +11329,9 @@ function matchFiltre(s) {
   const e = cf.etat;                                    // axe état
   if(e && e.v) {
     if(e.t === 'r') { if(!releveManquant(s)) return false; }  // « relevés manquants » (Brand en montage, en mémoire — sans seuil, ≠ verrou)
+    else if(e.t === 'seq') { const et = seqEtat(s);           // axe SÉQUENCIER : « vivant » = en cours + relecture (jamais validé)
+      if(e.v === 'tous') { if(et !== 'encours' && et !== 'relecture') return false; }
+      else if(et !== e.v) return false; }                      // 'encours' | 'relecture'
     else if(e.t === 's') { if(s.statut !== e.v) return false; }
     else if(e.t === 'd') {
       if(s.statut !== 'PAD') return false;
@@ -11356,7 +11375,15 @@ function majCompteursBarre() {
   // nombre juste et immédiat, sans agrégat, donc jamais vide ni « 0 qui saute » par faute de chargement.
   const elR = document.getElementById('cnt-releve');
   if(elR) elR.textContent = sujets.filter(s => fmtOk(s) && releveManquant(s)).length;
+  // Comptes SÉQUENCIER : « vivants » = en cours + relecture (jamais validé → pas de dérive ; Brand exclu via seqEtat).
+  // Masqués à 0 (« Séquencier 0 » = bruit → la pastille redevient celle d'aujourd'hui). Respecte fmtOk comme ci-dessus.
+  const sv = sujets.filter(s => fmtOk(s) && (seqEtat(s) === 'encours' || seqEtat(s) === 'relecture'));
+  const nRel = sv.filter(s => seqEtat(s) === 'relecture').length, nEnc = sv.length - nRel;
+  sbBadge('cnt-seq', sv.length); sbBadge('cnt-seq-tous', sv.length);
+  sbBadge('cnt-seq-encours', nEnc); sbBadge('cnt-seq-relecture', nRel);
 }
+// Pose un compte sur un badge et le MASQUE à 0 (demande David : pas de « 0 » bruité dans le bandeau séquencier).
+function sbBadge(id, n){ const e = document.getElementById(id); if(!e) return; e.textContent = n; e.style.display = n > 0 ? '' : 'none'; }
 // appFilter route vers le BON axe et ne touche pas l'autre (avant : il écrasait curFilter entier). Re-clic
 // sur un filtre déjà actif → relâche CET axe. el = le bouton statut/diffusion cliqué (sbCatClick passe null
 // pour un format) ; les boutons .sb-filter sont statiques (non re-rendus), on gère leur état actif ici.
@@ -11390,6 +11417,16 @@ function appFilter(t, v, el, media) {
     appSetVue(currentVue);
   }
   renderSidebarCats(); // état actif des catégories (axe format)
+  majSeqUI();          // sous-bandeau séquencier : visible + sous-pastille active ssi l'axe 'seq' est posé
+}
+// Sous-bandeau Séquencier : visible UNIQUEMENT quand l'axe 'seq' est posé. Réaffirme l'état actif du parent
+// (le bloc générique de appFilter a pu l'éteindre) et de la sous-pastille courante. Un clic sur un AUTRE filtre
+// → axe 'seq' absent → sous-bandeau caché (jamais orphelin au-dessus d'une liste non filtrée).
+function majSeqUI(){
+  const seqAxe = !!(curFilter && curFilter.etat && curFilter.etat.t === 'seq');
+  const sub = document.getElementById('sb-sub-seq'); if(sub) sub.classList.toggle('is-visible', seqAxe);
+  const par = document.getElementById('sb-f-seq'); if(par) par.classList.toggle('active', seqAxe);
+  document.querySelectorAll('#sb-sub-seq .sb-sub').forEach(b => b.classList.toggle('active', seqAxe && b.dataset.v === curFilter.etat.v));
 }
 // « Tout afficher » : visible seulement quand les DEUX axes sont posés (la sortie quand un seul axe est posé
 // = re-cliquer ce filtre). Relâche tout.
@@ -11403,6 +11440,7 @@ function appFilterTout() {
   majToutAfficher();
   if(currentPage === 'production') appSetVue(currentVue);
   renderSidebarCats();
+  majSeqUI();   // axe relâché → referme le sous-bandeau
 }
 
 // ── Catégories sidebar (formats réellement présents, compteurs depuis `sujets`) ──
