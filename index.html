@@ -54,6 +54,7 @@
 .ff-bandeau .ff-sp{flex:1} .ff-bandeau .pt{width:9px;height:9px;border-radius:50%}
 .ff-bandeau.rouge{background:var(--alerte-dim);border-bottom:1px solid var(--ff-rouge-bd);color:var(--ff-rouge-tx)} .ff-bandeau.rouge .pt{background:var(--alerte)}
 .ff-bandeau.vert{background:var(--green-dim);border-bottom:1px solid var(--ff-vert-bd);color:var(--ff-vert-tx)} .ff-bandeau.vert .pt{background:var(--green)}
+.ff-bandeau.bleu{background:rgba(55,138,221,.13);border-bottom:1px solid var(--ff-blue);color:var(--ff-blue)} .ff-bandeau.bleu .pt{background:var(--ff-blue)}
 .ff-bandeau .bb{font-size:12px;padding:4px 10px;border-radius:6px;border:1px solid currentColor;cursor:pointer;background:transparent;color:inherit}
 .ff-body{flex:1;display:flex;justify-content:center;min-height:0;overflow:auto}  /* groupe de colonnes CENTRÉ : le vide des grands écrans se répartit des deux côtés */
 .ff-suggcol{width:330px;flex:none;border-right:1px solid #E4E6EC;background:#fff;padding:16px 14px 40px;overflow:auto}
@@ -8238,10 +8239,14 @@ function _feMajChrome(id, verrou){
   if(b){
     if(verrou){
       const att=feEnAttente(M.journal,M.decisions), vals=[...new Set((M.journal||[]).filter(e=>e.type==='valide').map(e=>e.prenom).filter(Boolean))];
-      if(vals.length && !att.length)
-        b.innerHTML=`<div class="ff-bandeau vert"><span class="pt"></span><b>Validée par ${escapeHtml(vals.join(', '))}</b> · ${(M.journal||[]).filter(e=>FE_SUGG.has(e.type)).length} suggestion(s)<span class="ff-sp"></span><button class="bb" onclick="feuilleRelecture('${id}',false)">Clore la relecture</button></div>`;
-      else
-        b.innerHTML=`<div class="ff-bandeau rouge"><span class="pt"></span><b>${att.length} correction(s) en attente</b> · texte verrouillé tant que la relecture est ouverte<span class="ff-sp"></span><button class="bb" onclick="feuilleRelecture('${id}',false)">Clore la relecture</button></div>`;
+      const nsug=(M.journal||[]).filter(e=>FE_SUGG.has(e.type)).length;
+      const clore=`<span class="ff-sp"></span><button class="bb" onclick="feuilleRelecture('${id}',false)">Clore la relecture</button>`;
+      if(att.length)                 // ROUGE ⟺ il reste des corrections en attente (et SEULEMENT là)
+        b.innerHTML=`<div class="ff-bandeau rouge"><span class="pt"></span><b>${att.length} correction(s) en attente</b> · texte verrouillé tant que la relecture est ouverte${clore}</div>`;
+      else if(vals.length)           // validée, plus rien en attente
+        b.innerHTML=`<div class="ff-bandeau vert"><span class="pt"></span><b>Validée par ${escapeHtml(vals.join(', '))}</b> · ${nsug} suggestion(s)${clore}</div>`;
+      else                           // relecture ouverte, rien en attente → bleu, pas un faux rouge « 0 »
+        b.innerHTML=`<div class="ff-bandeau bleu"><span class="pt"></span><b>Relecture ouverte</b> · aucune correction en attente · texte verrouillé${clore}</div>`;
     } else b.innerHTML='';
   }
   const btn=document.getElementById('feuille-btn-rel-'+id);
