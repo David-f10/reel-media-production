@@ -8156,7 +8156,8 @@ function feuilleAccepter(id, entryId){
   const res=feAppliquer(M, E); M.decisions=M.decisions||{};
   M.decisions[entryId]={ etat:res.etat, ...(res.avant!=null?{avant:res.avant}:{}), ...(res.apres!=null?{apres:res.apres}:{}) };
   _feMarquerModifie(id); renderFeuilleSurface(id);
-  if(res.etat==='ne_s_applique_plus') _feuilleStat(id,'cette suggestion ne s’applique plus');
+  if(res.etat==='deja_appliquee') _feuilleStat(id,'cette correction semble déjà appliquée');   // refus NON silencieux : le chef comprend pourquoi
+  else if(res.etat==='ne_s_applique_plus') _feuilleStat(id,'cette suggestion ne s’applique plus');
 }
 function feuilleRefuser(id, entryId){
   const M=_feuilleModele[id]; if(!M) return;
@@ -8582,19 +8583,27 @@ function feLocaliser(E, t) {
   if (v.length >= 4) { const j = t.indexOf(v); if (j >= 0 && t.indexOf(v, j + 1) < 0) return { a: j, b: j + v.length }; }
   return null;
 }
+// ⛔ GARDE idempotence « ajouter » : vrai si l'ajout du chef est DÉJÀ en place (sans vise : bloc déjà rempli ; avec
+//    vise : le texte figure déjà juste après l'ancre). Sert à la fois à ne pas réinsérer ET à expliquer le refus.
+function feDejaApplique(E, t) {
+  if (!E || E.type !== 'ajouter') return false;
+  const x = String(E.texte || '').trim(); if (!x) return false;
+  if (!E.vise) return !!String(t || '').trim();
+  const r = feLocaliser(E, t); if (!r) return false;
+  return new RegExp('^\\s*' + x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?!\\w)').test(t.slice(r.b));
+}
 function feVersionApres(E, t) {
   if (E.type === 'ajouter' && !E.vise) { const x = String(E.texte || '').trim(); return x && !String(t || '').trim() ? x : null; }
   const r = feLocaliser(E, t); if (!r) return null;
   if (E.type === 'barrer') return _feNet(t.slice(0, r.a) + ' ' + t.slice(r.b));
   if (E.type === 'ajouter') { const x = String(E.texte || '').trim(); if (!x) return null;
-    // ⛔ GARDE idempotence : si l'ajout est DÉJÀ présent juste après l'ancre, ne pas réinsérer. Sans ça, une décision
-    //    perdue (brouillon) faisait réaccepter la suggestion → le texte du chef s'insérait DEUX fois (mesuré).
-    if (new RegExp('^\\s*' + x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?!\\w)').test(t.slice(r.b))) return null;
+    if (feDejaApplique(E, t)) return null;   // décision perdue → réaccept : ne pas réinsérer le texte du chef (DOUBLE insertion mesurée)
     const dp = /^[,.;:!?…]/.test(x) ? '' : ' '; return _feNet(t.slice(0, r.b) + dp + x + (/^\s|^$/.test(t.slice(r.b)) ? '' : ' ') + t.slice(r.b)); }
   return t;
 }
 // applique au modèle (news unique) et réancre les éléments en mots. → { etat, avant?, apres? }
-function feAppliquer(M, E) { const t = M.texte || '', n = feVersionApres(E, t); if (n == null) return { etat: 'ne_s_applique_plus' };
+function feAppliquer(M, E) { const t = M.texte || '', n = feVersionApres(E, t);
+  if (n == null) return { etat: feDejaApplique(E, t) ? 'deja_appliquee' : 'ne_s_applique_plus' };   // distingue « déjà appliquée » du vrai « ne s'applique plus »
   if (E.type === 'commenter') return { etat: 'lue' };
   const anc = M.texte; M.texte = n; feReancrer(M, anc); return { etat: 'acceptee', avant: t, apres: n }; }
 function feAnnuler(M, E, D) { if (!D || D.etat !== 'acceptee') return false; if ((M.texte || '') !== D.apres) return false;
