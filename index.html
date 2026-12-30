@@ -1528,7 +1528,7 @@ function openDetail(id, forcePadOpen=false){
     </div>
     <div class="field" id="feuille-wrap-${id}" style="margin-bottom:12px">
       <div class="field-label" style="margin-bottom:6px">Séquencier dans HAVANA</div>
-      <div id="feuille-fiche-${id}"><div style="display:flex;gap:6px"><button type="button" class="nav-btn" onclick="ouvrirFenetreFeuille('${id}')" style="flex:1;font-size:13px;padding:9px 12px">✍ Écrire le séquencier</button>${SEQ_PARTAGE?`<button type="button" class="nav-btn" onclick="copierLienSequencier('${id}')" title="Partager le séquencier au chef pour relecture" style="font-size:13px;padding:9px 12px;white-space:nowrap">🔗 Partager</button>`:''}</div></div>
+      <div id="feuille-fiche-${id}"><div style="display:flex;gap:6px"><button type="button" class="nav-btn" onclick="ouvrirFenetreFeuille('${id}')" style="flex:1;font-size:13px;padding:9px 12px">✍ Écrire le séquencier</button></div></div>
     </div>
     ${s.format==='Brand' ? `
       <div class="brand-seq-actions" style="display:flex;gap:8px;margin-bottom:4px;flex-wrap:wrap">
@@ -2157,74 +2157,9 @@ async function genererLienSequencier(sujetId){
   return `${base}sequencier.html?code=${encodeURIComponent(code)}&t=${encodeURIComponent(t)}`;
 }
 
-// Chef visé : d'ABORD le chef de la fiche (s.chef = « Chef responsable » Notion, déjà utilisé pour notifier
-// ailleurs), sinon chefParDefaut(), sinon (dans le panneau) « changer » ouvre le menu. On OUVRE UN PANNEAU — la
-// notification ne part QUE sur « Copier et prévenir », jamais à l'ouverture.
-async function copierLienSequencier(sujetId, chefForce){
-  const s = sujets.find(x => x.id === sujetId);
-  const chef = chefForce || (s && s.chef) || chefParDefaut();
-  if(!chef){ toast('Aucun chef dans l\'équipe — ajoute-en un','err'); return; }
-  const lien = await genererLienSequencier(sujetId);
-  if(!lien){ toast('Impossible de générer le lien signé — réessaie','err'); return; }
-  _ouvrirPartage(sujetId, chef, lien);
-}
-function _ouvrirPartage(sujetId, chef, lien){
-  const s = sujets.find(x => x.id === sujetId);
-  const estResp = !!(s && s.chef && s.chef === chef);
-  const prev = document.getElementById('feuille-partage'); if(prev) prev.remove();
-  const ov = document.createElement('div'); ov.id='feuille-partage'; ov.style.cssText='position:fixed;inset:0;z-index:10095;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:16px';
-  ov.innerHTML = `<div style="background:var(--bg3);border:1px solid var(--border);border-radius:var(--r);padding:20px;width:440px;max-width:100%">
-    <div style="font-weight:600;color:var(--text);margin-bottom:12px">Partager pour relecture</div>
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;background:var(--bg4);border:1px solid var(--border);border-radius:8px;padding:10px 12px">
-      <div style="flex:1;min-width:0"><div style="font-size:13px;color:var(--text)"><b>${escapeHtml(chef)}</b></div><div style="font-size:11px;color:var(--text2)">${estResp?'chef responsable de ce sujet':'chef choisi'}</div></div>
-      <button type="button" class="nav-btn" data-changer="1" style="font-size:12px">changer</button>
-    </div>
-    <div style="display:flex;gap:6px;margin-bottom:8px">
-      <input type="text" id="feuille-partage-lien" readonly value="${escapeHtml(lien)}" onclick="this.select()" style="flex:1;min-width:0;font-size:12px;font-family:var(--mono)">
-      <button type="button" class="nav-btn" data-copier="1" style="white-space:nowrap">Copier</button>
-    </div>
-    <div style="font-size:11px;color:var(--text2);margin-bottom:6px">Expire dans 7 jours · ce lien ouvre le séquencier sans connexion, le chef dira qui il est en arrivant.</div>
-    <div style="font-size:12px;color:var(--text2);margin-bottom:16px">Il pourra <b>lire</b>, <b>suggérer des corrections</b> et <b>valider</b> — sans se connecter.</div>
-    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
-      <button type="button" class="nav-btn" data-annuler="1" style="font-size:12px">Annuler</button>
-      <button type="button" class="nav-btn primary" data-prevenir="1">Copier et prévenir ${escapeHtml(chef)}</button>
-    </div>
-  </div>`;
-  const copier = async ()=>{ try{ await navigator.clipboard.writeText(lien); toast('Lien copié 🔗','ok'); }
-    catch(e){ const i=document.getElementById('feuille-partage-lien'); if(i) i.select(); toast('Sélectionne et copie le lien','ok'); } };
-  ov.addEventListener('click', async (e)=>{
-    if(e.target===ov || e.target.dataset.annuler){ ov.remove(); return; }
-    if(e.target.dataset.changer){ ov.remove(); _choisirChefSequencier(sujetId, chefsNoms()); return; }
-    if(e.target.dataset.copier){ await copier(); return; }
-    if(e.target.dataset.prevenir){ await copier(); ov.remove(); await _notifierPartage(sujetId, chef); return; }
-  });
-  document.body.appendChild(ov);
-}
-// Notification au chef visé — UNIQUEMENT depuis « Copier et prévenir ». Même mécanique que « Lien sequencier ».
-async function _notifierPartage(sujetId, chef){
-  const s = sujets.find(x => x.id === sujetId);
-  if(chef && currentUser && chef !== currentUser.nom){
-    await avecLotNotifs(async () => { await createNotif('nouveau_sujet', sujetId, s?.code||'', s?.titre||'', chef, currentUser.nom,
-      `${currentUser.nom} t'a partagé le séquencier de ${s?.code||''} à relire`, s?.média); });
-    loadNotifs();
-  }
-}
-
-// Menu de choix du chef quand l'équipe en a plusieurs (jamais deviné).
-function _choisirChefSequencier(sujetId, chefs){
-  const ov = document.createElement('div'); ov.style.cssText='position:fixed;inset:0;z-index:10090;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center';
-  ov.innerHTML = `<div style="background:var(--bg3);border:1px solid var(--border);border-radius:var(--r);padding:20px;min-width:260px;max-width:340px">
-    <div style="font-weight:600;color:var(--text);margin-bottom:4px">Partager le séquencier</div>
-    <div style="font-size:12px;color:var(--text2);margin-bottom:14px">Pour quel chef signer le lien ?</div>
-    <div style="display:flex;flex-direction:column;gap:8px">
-      ${chefs.map(c => `<button type="button" class="nav-btn" data-chef="${escapeHtml(c)}" style="width:100%;text-align:left">${escapeHtml(c)}</button>`).join('')}
-    </div>
-    <div style="text-align:right;margin-top:12px"><button type="button" class="nav-btn" data-annuler="1" style="font-size:12px">Annuler</button></div>
-  </div>`;
-  ov.addEventListener('click', (e)=>{ if(e.target===ov || e.target.dataset.annuler){ ov.remove(); return; }
-    const b = e.target.closest('button[data-chef]'); if(!b) return; const chef=b.dataset.chef; ov.remove(); copierLienSequencier(sujetId, chef); });
-  document.body.appendChild(ov);
-}
+// (Partage ramené à un seul geste au lot flux-1a : « Envoyer en relecture » dans la feuille — feuilleEnvoyer — fait tout
+//  automatiquement, et « Copier le lien » sur la carte — copierLienCarte — copie seul. L'ancien panneau Copier /
+//  Copier-et-prévenir et son menu de choix de chef sont retirés : trois points d'entrée appelaient la même ligne.)
 
 // (Export JSON retiré : l'enregistrement se fait tout seul dans HAVANA ; ce n'était qu'un outil ponctuel de mesure.)
 
@@ -8147,7 +8082,7 @@ async function feuilleFicheEtat(id){
       <div style="font-size:13px;font-weight:600;color:var(--text)">${escapeHtml(titre)}</div>
       <div style="font-size:11px;color:var(--text2);font-family:var(--mono)">${nMots} mot${nMots>1?'s':''} · ${_feDuree(texte)} · ${nEl} élément${nEl>1?'s':''}</div>
     </div>
-    ${SEQ_PARTAGE?`<button type="button" class="nav-btn" onclick="copierLienSequencier('${id}')" title="Copier le lien de relecture pour le chef" style="font-size:12px;padding:6px 10px;flex:none">🔗</button>`:''}
+    ${SEQ_PARTAGE?`<button type="button" class="nav-btn" onclick="copierLienCarte('${id}')" title="Copier le lien de relecture (le séquencier doit être en relecture)" style="font-size:12px;padding:6px 10px;flex:none;white-space:nowrap">Copier le lien</button>`:''}
     <button type="button" class="nav-btn" onclick="ouvrirFenetreFeuille('${id}')" style="font-size:12px;padding:6px 12px;flex:none">Ouvrir</button>
   </div>`;
 }
@@ -8167,8 +8102,7 @@ function ouvrirFenetreFeuille(id){
       <span class="ff-titre">${s?escapeHtml((s.code||'')+' · '+(s.format||'')):'Séquencier'}</span>
       <span class="ff-etat" id="feuille-stat-${id}"></span>
       <span class="ff-sp"></span>
-      ${SEQ_PARTAGE?`<button class="ff-tbtn" onclick="copierLienSequencier('${id}')" title="Partager le séquencier au chef pour relecture">Partager pour relecture</button>`:''}
-      <button class="ff-tbtn rouge" id="feuille-btn-rel-${id}" onclick="feuilleBoutonRelecture('${id}')">Relecture des chefs</button>
+      <button class="ff-tbtn rouge" id="feuille-btn-rel-${id}" onclick="feuilleBoutonRelecture('${id}')">Envoyer en relecture</button>
       <button class="ff-tbtn" onclick="fermerFenetreFeuille()">Fermer</button>
     </div>
     <div id="feuille-bandeaux-${id}"></div>
@@ -8202,15 +8136,48 @@ function fermerFenetreFeuille(){ const win=document.getElementById('feuille-fene
 function feuilleBoutonRelecture(id){ if(_feVerrou(id)) feuilleRelecture(id,false); else feuilleOuvrirEnvoi(id); }
 function feuilleOuvrirEnvoi(id){ if(document.getElementById('feuille-envoi')) return;
   const d=document.createElement('div'); d.id='feuille-envoi'; d.className='ff-ovl';
-  d.innerHTML=`<div class="ff-dlg"><h3>Envoyer aux chefs</h3>
-    <p>La relecture s'ouvre et les chefs sont prévenus (notification).</p>
-    <p style="color:#1E2230;font-weight:600;margin-bottom:0">Ce qui part aux chefs :</p>
-    <ul><li>le texte, les titres de fiche</li><li>les éléments posés (type + passage)</li><li>leurs suggestions et « Je valide » reviennent ici</li></ul>
+  d.innerHTML=`<div class="ff-dlg"><h3>Envoyer en relecture</h3>
+    <p>Un seul geste : la relecture s'ouvre, le texte se verrouille, le chef est prévenu et le lien est copié.</p>
+    <p style="color:#1E2230;font-weight:600;margin-bottom:0">Ce qui part au chef :</p>
+    <ul><li>le texte, les titres de fiche</li><li>les éléments posés (type + passage)</li><li>ses suggestions et « Je valide » reviennent ici</li></ul>
     <p><b>Jusqu'à ce que tu clores la relecture.</b> Le texte reste verrouillé, les médias restent libres.</p>
-    <div class="row"><button class="b" onclick="feuilleFermerEnvoi()">Annuler</button><button class="b primaire" onclick="feuilleEnvoyer('${id}')">Envoyer aux chefs</button></div></div>`;
+    <div class="row"><button class="b" onclick="feuilleFermerEnvoi()">Annuler</button><button class="b primaire" onclick="feuilleEnvoyer('${id}')">Envoyer en relecture</button></div></div>`;
   document.body.appendChild(d); }
 function feuilleFermerEnvoi(){ const d=document.getElementById('feuille-envoi'); if(d) d.remove(); }
-function feuilleEnvoyer(id){ feuilleFermerEnvoi(); feuilleRelecture(id,true); }
+// ENVOI EN RELECTURE — action UNIQUE (lot flux-1a). Un clic : ouvre la relecture (enRelecture + seqRelecture), verrouille
+// le texte, NOTIFIE le chef automatiquement, copie le lien. Plus de panneau, plus de « sans prévenir ».
+//   Destinataire : chef de la fiche (s.chef) → chef par défaut → sinon on N'OUVRE PAS et on le dit à l'écran.
+//   Jamais de notification à soi-même. UNE SEULE notification par ouverture, même au reclic (garde seqRelecture + in-flight).
+async function feuilleEnvoyer(id){
+  feuilleFermerEnvoi();
+  const s=sujets.find(x=>x.id===id); if(!s) return;
+  if(s.seqRelecture || s._envoiRel) return;                 // déjà en relecture / envoi en cours → pas de 2e notif
+  const chef=(s.chef)||chefParDefaut();
+  if(!chef){ _feuilleStat(id,'Aucun chef responsable — impossible d\'envoyer en relecture'); toast('Aucun chef pour ce sujet — ajoute un chef avant d\'envoyer en relecture','err'); return; }
+  s._envoiRel=true;
+  try{
+    await feuilleRelecture(id, true);                       // ouvre : enRelecture + seqRelecture + verrou + statut
+    if(!s.seqRelecture){ toast('Ouverture de la relecture impossible — réessaie','err'); return; }  // échec serveur → ni lien ni notif
+    const lien=await genererLienSequencier(id);
+    if(lien){ try{ await navigator.clipboard.writeText(lien); toast('Lien copié 🔗','ok'); }catch(e){ toast('En relecture · copie le lien depuis la fiche','ok'); } }
+    else toast('En relecture · copie le lien depuis la fiche','ok');
+    if(currentUser && chef!==currentUser.nom){              // jamais de notif à soi-même
+      await avecLotNotifs(async () => { await createNotif('nouveau_sujet', id, s.code||'', s.titre||'', chef, currentUser.nom,
+        `${currentUser.nom} t'a envoyé le séquencier de ${s.code||''} en relecture`, s.média); });
+      loadNotifs();
+    }
+  } finally { s._envoiRel=false; }
+}
+// CARTE — « Copier le lien » : copie SEULE, aucune notif, aucun panneau (lot flux-1a). Le lien n'a de sens que pendant
+// la relecture ; hors relecture on le DIT au lieu de copier un lien mort.
+async function copierLienCarte(id){
+  const s=sujets.find(x=>x.id===id); if(!s) return;
+  if(!s.seqRelecture){ toast('Ce séquencier n\'est pas en relecture — envoie-le d\'abord en relecture depuis la feuille','err'); return; }
+  const lien=await genererLienSequencier(id);
+  if(!lien){ toast('Impossible de générer le lien — réessaie','err'); return; }
+  try{ await navigator.clipboard.writeText(lien); toast('Lien copié 🔗','ok'); }
+  catch(e){ toast('Lien prêt — sélectionne-le et copie','ok'); }
+}
 function feuilleToutAccepter(id){ const M=_feuilleModele[id]; if(!M) return; feEnAttente(M.journal,M.decisions).slice().forEach(e=>feuilleAccepter(id,e.id)); }
 // met à jour le chrome (bandeaux rouge/vert + libellé du bouton relecture)
 function _feMajChrome(id, verrou){
@@ -8226,7 +8193,7 @@ function _feMajChrome(id, verrou){
     } else b.innerHTML='';
   }
   const btn=document.getElementById('feuille-btn-rel-'+id);
-  if(btn){ btn.textContent=verrou?'Clore la relecture':'Relecture des chefs'; btn.className='ff-tbtn'+(verrou?'':' rouge'); }
+  if(btn){ btn.textContent=verrou?'Clore la relecture':'Envoyer en relecture'; btn.className='ff-tbtn'+(verrou?'':' rouge'); }
 }
 function renderFeuilleSurface(id){
   const wrap=document.getElementById('feuille-surface-'+id); if(!wrap) return;
