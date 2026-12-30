@@ -72,6 +72,25 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
       out.types = struct.map(x => x.type);
       out.tableTxt = (struct.find(x => /—/.test((x.runs[0] || {}).t || '')) || {}).runs;
       out.tableJoin = out.tableTxt ? out.tableTxt.map(x => x.t).join('') : '';
+
+      // ── #5 : garde le GESTIONNAIRE 'paste' lui-même. Cas que le filet de sérialisation NE couvre pas : <div>/<p>
+      // imbriqués SANS <br> (un seul enfant DOM, aucun <br> → le filet soude). On rend la VRAIE surface (vrai écouteur
+      // 'paste' posé par renderFeuilleSurface) et on dispatche un collage ; seul le gestionnaire produit 4 blocs.
+      const pid = 'P';
+      _feuilleModele[pid] = { texte:'', musique:'', decisions:{}, journal:[], enRelecture:false, elements:[] };
+      _feuilleEtat[pid] = { charge:true }; delete _feuilleBlocs[pid];
+      const win = document.createElement('div'); win.id = 'feuille-fenetre';
+      win.innerHTML = `<div id="feuille-bandeaux-${pid}"></div><div id="feuille-surface-${pid}"></div>`;
+      document.body.appendChild(win);
+      renderFeuilleSurface(pid);                                   // pose l'écouteur 'paste' réel sur feuille-rich-P
+      const edp = document.getElementById('feuille-rich-' + pid);
+      out.p5Ecouteur = !!edp;
+      const nested = '<div><p>Islande</p><p>Le tunnel feerique</p><p>Cette formation</p><p>La lumiere</p></div>';  // AUCUN <br>
+      const ev = new Event('paste', { bubbles:true, cancelable:true });
+      ev.clipboardData = { getData: t => t === 'text/html' ? nested : '' };
+      edp.dispatchEvent(ev);
+      const vp = feDomVersV2(edp);
+      out.p5Blocs = vp.blocks.length; out.p5Proj = feProjection(vp);
       return out;
     });
 
@@ -83,6 +102,8 @@ const ok = (n, c) => { console.log((c ? '  \x1b[32m✓\x1b[0m ' : '  \x1b[31m✗
       r.brBlocs === 3 && r.brProj === 'alpha\nbravo\ncharlie' && r.brGras === true);
     ok('⛔ #4 titre/liste/tableau → ' + JSON.stringify(r.types) + ' · table aplatie «' + r.tableJoin + '»',
       JSON.stringify(r.types) === JSON.stringify(['titre', 'ul', 'ul', 'p']) && /A\s*—\s*B/.test(r.tableJoin));
+    ok('⛔ #5 GESTIONNAIRE paste : <div>/<p> imbriqués SANS <br> → 4 blocs (le filet seul souderait) [écouteur=' + r.p5Ecouteur + ' blocs=' + r.p5Blocs + ' proj=' + JSON.stringify(r.p5Proj) + ']',
+      r.p5Ecouteur === true && r.p5Blocs === 4 && r.p5Proj === 'Islande\nLe tunnel feerique\nCette formation\nLa lumiere');
 
     console.log('\n' + (fails ? '\x1b[31m' + fails + ' FAIL' : '\x1b[32mTOUT VERT') + '\x1b[0m');
   } catch (e) { console.error('ERREUR BANC :', e && e.stack || e); fails++; }
