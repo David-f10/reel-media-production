@@ -2270,24 +2270,41 @@ function _feTypeDeBloc(el){
   if(tag === 'LI'){ const p = el.parentElement; if(p && p.tagName === 'OL') return 'ol'; if(p && p.classList && p.classList.contains('ff-check')) return 'check'; return 'ul'; }
   return 'p';
 }
-// runs d'un bloc : on marche les nœuds inline, l'état gras/ital/soul venant des ancêtres (<b>/<strong>, <i>/<em>, <u>).
-function _feRunsDuDom(el){
-  const runs = [];
+// Gras/ital/soul lus via les BALISES (<b>/<strong>, <i>/<em>, <u>) ET les STYLES INLINE (font-weight:700,
+// font-style:italic, text-decoration:underline) — Google Docs / Word / Desk produisent le style, pas la balise.
+// ⚠️ le STYLE INLINE l'emporte sur la balise : Google Docs enveloppe tout dans <b style="font-weight:normal"> (une
+// balise <b> qui n'est PAS grasse). Sans ce garde-fou, le document entier passerait en gras.
+const _feStB = el => { const w=(el.style&&el.style.fontWeight)||''; const n=parseInt(w,10);
+  if(w==='normal'||w==='lighter'||(n>0&&n<600)) return false; const t=el.tagName; if(t==='B'||t==='STRONG') return true; return w==='bold'||w==='bolder'||n>=600; };
+const _feStI = el => { const s=(el.style&&el.style.fontStyle)||''; if(s==='normal') return false; const t=el.tagName; if(t==='I'||t==='EM') return true; return s==='italic'||s==='oblique'; };
+const _feStU = el => { const d=(el.style&&(el.style.textDecorationLine||el.style.textDecoration))||''; if(/none/.test(d)) return false; if(el.tagName==='U') return true; return /underline/.test(d); };
+// fusionne les runs adjacents de même style ; jamais vide (un bloc vide = [{t:''}]).
+function _feFus(runs){ const out=[]; for(const r of (runs||[])){ if(r.t===''&&out.length) continue; const l=out[out.length-1]; if(l && !!l.b===!!r.b && !!l.i===!!r.i && !!l.u===!!r.u) l.t+=r.t; else out.push({...r}); } return out.length?out:[{t:''}]; }
+// un bloc DOM → SEGMENTS de runs, coupés à chaque <br> (UN segment = UN bloc v2). C'est le cœur du correctif du
+// collage : sans ça, <br> est ignoré et les lignes se SOUDENT (« IslandeLe tunnel… »). Vaut aussi pour Shift+Entrée.
+function _feSegmentsDuDom(el){
+  const segs=[[]];
   (function walk(node, st){
-    if(node.nodeType === 3){ if(node.nodeValue) runs.push({ t: node.nodeValue, ...(st.b?{b:true}:{}), ...(st.i?{i:true}:{}), ...(st.u?{u:true}:{}) }); return; }
-    if(node.nodeType !== 1 || node.tagName === 'BR') return;
-    const t = node.tagName, s = { b: st.b || t==='B' || t==='STRONG', i: st.i || t==='I' || t==='EM', u: st.u || t==='U' };
+    if(node.nodeType === 3){ if(node.nodeValue) segs[segs.length-1].push({ t: node.nodeValue, ...(st.b?{b:true}:{}), ...(st.i?{i:true}:{}), ...(st.u?{u:true}:{}) }); return; }
+    if(node.nodeType !== 1) return;
+    if(node.tagName === 'BR'){ segs.push([]); return; }                 // <br> → nouveau bloc
+    const s = { b: st.b || _feStB(node), i: st.i || _feStI(node), u: st.u || _feStU(node) };
     node.childNodes.forEach(c => walk(c, s));
   })(el, { b:false, i:false, u:false });
-  // fusionner les runs adjacents de même style
-  const out = []; for(const r of runs){ const l = out[out.length-1]; if(l && !!l.b===!!r.b && !!l.i===!!r.i && !!l.u===!!r.u) l.t += r.t; else out.push({ ...r }); }
-  return out.length ? out : [{ t:'' }];
+  let out = segs.map(_feFus);
+  // <br> FILLER en fin de bloc (navigateurs & Docs posent un <br> terminal) : un segment vide FINAL ne crée pas de
+  // bloc fantôme. Un <br><br> interne (ligne blanche voulue) est conservé — seul le DERNIER segment vide tombe.
+  while(out.length>1 && out[out.length-1].every(r=>r.t==='')) out.pop();
+  return out;
 }
 // DOM (contenteditable) → v2. Les enfants directs sont les blocs ; une <ul>/<ol> éclate en un bloc par <li>.
 function feDomVersV2(editorEl){
   const blocks = [];
   const pousser = (el) => { const align = (el.style && el.style.textAlign) || ''; const ind = parseInt((el.getAttribute && el.getAttribute('data-indent')) || '0', 10) || 0;
-    blocks.push({ id: (el.getAttribute && el.getAttribute('data-bid')) || '', type: _feTypeDeBloc(el), ...(align && align !== 'left' ? { align } : {}), ...(ind > 0 ? { indent: ind } : {}), runs: _feRunsDuDom(el) }); };
+    const base = { type: _feTypeDeBloc(el), ...(align && align !== 'left' ? { align } : {}), ...(ind > 0 ? { indent: ind } : {}) };
+    const bid = (el.getAttribute && el.getAttribute('data-bid')) || '';
+    // un bloc DOM peut porter plusieurs lignes (<br>) → un bloc v2 par segment. bid sur le 1er seulement.
+    _feSegmentsDuDom(el).forEach((runs, k) => blocks.push({ id: k===0?bid:'', ...base, runs })); };
   editorEl.childNodes.forEach(n => { if(n.nodeType !== 1) return;
     if(n.tagName === 'UL' || n.tagName === 'OL') n.querySelectorAll(':scope > li').forEach(pousser);
     else pousser(n);
@@ -2297,6 +2314,66 @@ function feDomVersV2(editorEl){
 }
 // PROJECTION plate : concat du texte des runs, blocs joints par \n. AUCUN marqueur. C'est le support de l'ancrage.
 function feProjection(v2){ return ((v2 && v2.blocks) || []).map(b => (b.runs||[]).map(r => r.t==null ? '' : r.t).join('')).join('\n'); }
+
+// ─── COLLAGE — NORMALISATION À L'ENTRÉE (lot collage) ───────────────────────────────────────────────────────────
+// Le navigateur ne lève aucun évènement 'paste' géré : le HTML de Docs/Word/Desk entrait tel quel (divs/spans
+// imbriqués, styles, tables, images). On intercepte, on NETTOIE vers le vocabulaire v2 (p/titre/ul/ol/check + runs
+// b/i/u), on insère proprement. La sérialisation durcie (ci-dessus) reste le filet pour Shift+Entrée / glisser.
+const _FE_COL_BLOC = new Set(['P','DIV','H1','H2','H3','H4','H5','H6','LI','BLOCKQUOTE','PRE','SECTION','ARTICLE','FIGCAPTION']);
+const _feColTxt = s => (s||'').replace(/[ \t\r\n\f]+/g,' ');   // Docs truffe le HTML d'espaces/sauts : on les aplatit
+function _feColCheck(ul){ return !!(ul.className && /check|task|todo/i.test(ul.className)) || !!ul.querySelector('input[type=checkbox]'); }
+// coupe une liste de runs au caractère k → { avant, apres } (pour insérer au caret).
+function _feCouperRuns(runs, k){ const av=[], ap=[]; let acc=0;
+  for(const r of (runs||[])){ const t=r.t||''; if(acc>=k) ap.push({...r}); else if(acc+t.length<=k) av.push({...r}); else { const c=k-acc; if(c>0)av.push({...r,t:t.slice(0,c)}); ap.push({...r,t:t.slice(c)}); } acc+=t.length; }
+  return { avant:_feFus(av), apres:_feFus(ap) }; }
+// HTML collé → blocs v2 PROPRES. Aplatit l'imbrication, mappe titres/listes, aplatit les tableaux (une ligne par
+// rangée, cellules jointes), jette le reste (couleurs, polices, images). Jamais de bloc vide parasite.
+function _feCollerBlocs(html){
+  let body; try{ body=new DOMParser().parseFromString(html,'text/html').body; }catch(e){ return []; }
+  const blocs=[]; let cur=null;
+  const neuf=t=>{ cur={type:t||'p', runs:[]}; };
+  const flush=()=>{ if(!cur) return; let r=_feFus(cur.runs); if(r.length){ r[0]={...r[0],t:r[0].t.replace(/^ +/,'')}; r[r.length-1]={...r[r.length-1],t:r[r.length-1].t.replace(/ +$/,'')}; } if(r.some(x=>x.t!=='')) blocs.push({type:cur.type, runs:_feFus(r)}); cur=null; };
+  (function walk(node, st, type){
+    for(const n of node.childNodes){
+      if(n.nodeType===3){ if(/\S/.test(n.nodeValue)||(cur&&cur.runs.length)){ if(!cur) neuf(type); cur.runs.push({ t:_feColTxt(n.nodeValue), ...(st.b?{b:true}:{}), ...(st.i?{i:true}:{}), ...(st.u?{u:true}:{}) }); } continue; }
+      if(n.nodeType!==1) continue;
+      const tag=n.tagName;
+      if(tag==='BR'){ flush(); neuf(type); continue; }
+      if(tag==='SCRIPT'||tag==='STYLE'||tag==='IMG'||tag==='SVG'){ continue; }
+      if(tag==='UL'||tag==='OL'){ flush(); const lt=tag==='OL'?'ol':(_feColCheck(n)?'check':'ul');
+        n.querySelectorAll(':scope > li').forEach(li=>{ neuf(lt); walk(li,{b:false,i:false,u:false},lt); flush(); }); neuf('p'); continue; }
+      if(tag==='TABLE'){ flush(); n.querySelectorAll('tr').forEach(tr=>{ const cells=[...tr.children].filter(c=>c.tagName==='TD'||c.tagName==='TH').map(c=>_feColTxt(c.textContent).trim()).filter(Boolean); if(cells.length){ neuf('p'); cur.runs.push({t:cells.join('  —  ')}); flush(); } }); neuf('p'); continue; }
+      if(_FE_COL_BLOC.has(tag)){ flush(); neuf(/^H[1-6]$/.test(tag)?'titre':'p'); walk(n, st, cur.type); flush(); neuf('p'); continue; }
+      const s={ b: st.b||_feStB(n), i: st.i||_feStI(n), u: st.u||_feStU(n) };   // inline : gras/ital/soul, balise OU style
+      if(!cur) neuf(type); walk(n, s, type);
+    }
+  })(body, {b:false,i:false,u:false}, 'p');
+  flush();
+  return blocs;
+}
+// insère des blocs collés au caret : coupe le bloc courant, fusionne la 1re ligne collée sur le début et la dernière
+// sur la fin → le texte autour n'est jamais soudé ni éclaté à tort. Re-rend l'éditeur (évènement discret) + réancre.
+function _feCollerInserer(id, neufs){
+  const ed=_feRicheEd(id); if(!ed||!neufs||!neufs.length) return;
+  const off=_feRicheCaret(ed), blocs=feDomVersV2(ed).blocks;
+  let acc=0, bi=0, local=0;
+  for(bi=0; bi<blocs.length; bi++){ const len=(blocs[bi].runs||[]).map(r=>r.t||'').join('').length; if(off<=acc+len){ local=off-acc; break; } acc+=len+1; }
+  if(bi>=blocs.length){ bi=Math.max(0,blocs.length-1); local=((blocs[bi]&&blocs[bi].runs)||[]).map(r=>r.t||'').join('').length; }
+  const cur=blocs[bi]||{type:'p',runs:[{t:''}]}, coupe=_feCouperRuns(cur.runs, local);
+  const baseCur={ type:cur.type, ...(cur.align?{align:cur.align}:{}), ...(cur.indent?{indent:cur.indent}:{}) };
+  let inseres;
+  if(neufs.length===1){ inseres=[{ ...baseCur, runs:_feFus(coupe.avant.concat(neufs[0].runs, coupe.apres)) }]; }
+  else{
+    const prem={ ...baseCur, runs:_feFus(coupe.avant.concat(neufs[0].runs)) };
+    const der ={ type:cur.type, ...(cur.align?{align:cur.align}:{}), runs:_feFus(neufs[neufs.length-1].runs.concat(coupe.apres)) };
+    inseres=[prem, ...neufs.slice(1,-1), der];
+  }
+  const finaux=blocs.slice(0,bi).concat(inseres, blocs.slice(bi+1));
+  _feuilleBlocs[id]=finaux;
+  ed.innerHTML=feEditeurHtml({blocks:finaux});
+  feRicheInput(id);
+  try{ _feRichePlacer(ed, off + feProjection({blocks:neufs}).length); }catch(e){}
+}
 // blocs DOM dans l'ordre du document (enfants directs non-liste + chaque <li>).
 function feDomBlocs(editorEl){ const out = []; editorEl.childNodes.forEach(n => { if(n.nodeType !== 1) return;
   if(n.tagName === 'UL' || n.tagName === 'OL') n.querySelectorAll(':scope > li').forEach(li => out.push(li)); else out.push(n); }); return out; }
@@ -8211,7 +8288,13 @@ function renderFeuilleSurface(id){
   const _win=document.getElementById('feuille-fenetre'); if(_win && !_win.dataset.ftab) _win.dataset.ftab='texte';
   _feMajTabs(id);
   if(riche){
-    const ed=document.getElementById('feuille-rich-'+id); if(ed && !verrou) ed.addEventListener('input', ()=>feRicheInput(id));
+    const ed=document.getElementById('feuille-rich-'+id); if(ed && !verrou){ ed.addEventListener('input', ()=>feRicheInput(id));
+      // COLLAGE : on intercepte, on nettoie vers le vocabulaire v2 (sinon le HTML riche entre tel quel et SOUDE les lignes).
+      ed.addEventListener('paste', e=>{ const cd=e.clipboardData||window.clipboardData; if(!cd) return; e.preventDefault();
+        const html=cd.getData && cd.getData('text/html'), txt=(cd.getData && cd.getData('text/plain'))||'';
+        let neufs = html ? _feCollerBlocs(html) : null;
+        if(!neufs || !neufs.length) neufs = txt.split(/\r?\n/).map(l=>({type:'p', runs:[{t:l}]}));
+        _feCollerInserer(id, neufs); }); }
     _feBrancherSelRiche(id);   // mémorise la sélection (iOS la réduit au tap d'un bouton) — chef ET journaliste
     // boutons d'annotation du chef : ne doivent pas voler la sélection (mousedown ET touchstart).
     if(verrou){ wrap.querySelectorAll('.ff-annot button').forEach(b=>{ ['mousedown','touchstart'].forEach(ev=>b.addEventListener(ev, e=>e.preventDefault(), {passive:false})); }); }
